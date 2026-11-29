@@ -3,7 +3,8 @@ import { Topic, Stage, CourseId } from '@/types';
 import { db } from '@/services/db';
 import { getStageGameInfo } from '@/components/games/ConceptGameHub';
 import { 
-  ChevronRight, ChevronDown, Check, Lock, Sparkles, Circle, Gamepad2
+  ChevronRight, ChevronDown, Check, Lock, Sparkles, Circle, Gamepad2, 
+  Crown, ArrowRight 
 } from 'lucide-react';
 
 interface TopicStageAccordionProps {
@@ -13,6 +14,7 @@ interface TopicStageAccordionProps {
   isInitiallyExpanded?: boolean;
   onSelectStage: (stage: Stage, allTopicStages: Stage[]) => void;
   onOpenTopicReader?: (topicId: string) => void;
+  onNavigate?: (route: string) => void;
 }
 
 export const TopicStageAccordion: React.FC<TopicStageAccordionProps> = ({
@@ -21,7 +23,8 @@ export const TopicStageAccordion: React.FC<TopicStageAccordionProps> = ({
   userId,
   isInitiallyExpanded = false,
   onSelectStage,
-  onOpenTopicReader
+  onOpenTopicReader,
+  onNavigate
 }) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(isInitiallyExpanded);
 
@@ -97,6 +100,41 @@ export const TopicStageAccordion: React.FC<TopicStageAccordionProps> = ({
         <div className="px-3 sm:px-6 pb-5 pt-3 border-t border-slate-100 dark:border-navy-900/60 bg-[#FBFBFA]/60 dark:bg-navy-950/40">
           
           <div className="space-y-3">
+            {/* The Logic Kingdom Featured Quest Banner for Unit 1 Topic 1 */}
+            {(topic.title.toLowerCase().includes('algorithm') || topic.title.toLowerCase().includes('program design') || topic.id === 'c-u1-t1') && (
+              <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-[#044E39] via-[#065F46] to-[#0D9488] text-white flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md border border-emerald-500/30">
+                <div className="flex items-center gap-3">
+                  <span className="w-10 h-10 rounded-2xl bg-amber-400/20 text-amber-300 text-xl flex items-center justify-center flex-shrink-0 shadow-xs">
+                    👑
+                  </span>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-extrabold text-xs sm:text-sm text-white">The Logic Kingdom Quest</h4>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[9px] font-black uppercase">
+                        6 Interactive Stages
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-emerald-100/90 leading-tight mt-0.5">
+                      Play the official Unit 1 educational puzzle game: Algorithm Explorer, Architect, Symbol Master, Flow Builder &amp; more!
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onNavigate) {
+                      onNavigate('logic-kingdom');
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-navy-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5 flex-shrink-0"
+                >
+                  <span>Play Quest</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-medium gap-1.5 pb-1 border-b border-slate-100 dark:border-navy-900/40">
               <span className="flex items-center gap-1.5 font-bold text-teal-700 dark:text-teal-400">
                 <Gamepad2 className="w-3.5 h-3.5 text-teal-500" />

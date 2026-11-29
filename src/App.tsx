@@ -23,6 +23,7 @@ import { Leaderboard } from '@/pages/user/Leaderboard';
 import { CGameView } from '@/pages/user/CGameView';
 import { CppGameView } from '@/pages/user/CppGameView';
 import { FccStepWorkspace } from '@/components/fcc-learn/FccStepWorkspace';
+import { LogicKingdomGame } from '@/components/games/logic-kingdom/LogicKingdomGame';
 
 // Admin Pages
 import { AdminOverview } from '@/pages/admin/AdminOverview';
@@ -197,6 +198,10 @@ export const AppContent: React.FC = () => {
     switch (currentRoute) {
       case 'dashboard':
         return <Dashboard onNavigate={handleNavigate} />;
+      case 'logic-kingdom':
+      case 'the-logic-kingdom':
+      case 'flowchart-game':
+        return <LogicKingdomGame onNavigate={handleNavigate} />;
       case 'c-game':
       case 'game-c':
         return (

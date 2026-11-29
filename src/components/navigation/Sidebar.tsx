@@ -3,7 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { 
   Home, BarChart3, Bookmark, 
   User, Settings, LogOut, ChevronDown, ChevronRight, 
-  Rocket, Code, Terminal, Sparkles, Gamepad2, Trophy
+  Rocket, Code, Terminal, Sparkles, Gamepad2, Trophy, Crown
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -176,6 +176,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <Gamepad2 className="w-3 h-3 text-amber-400" />
                   <span>C Game Quest</span>
+                </button>
+                <button
+                  onClick={() => handleItemClick('logic-kingdom')}
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between font-bold ${
+                    currentRoute === 'logic-kingdom'
+                      ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'
+                      : 'text-emerald-400 hover:text-emerald-300 hover:bg-[#12233D]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <Crown className="w-3 h-3 text-amber-400" />
+                    <span>Logic Kingdom</span>
+                  </div>
+                  <span className="text-[9px] font-black uppercase bg-emerald-500/20 text-emerald-300 px-1.5 py-0.2 rounded border border-emerald-500/30">
+                    6 STAGES
+                  </span>
                 </button>
               </div>
             )}

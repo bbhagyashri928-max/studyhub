@@ -234,6 +234,7 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
                     setActiveStageData({ stage, allTopicStages });
                   }}
                   onOpenTopicReader={() => onOpenUnit(selectedUnit.id)}
+                  onNavigate={onNavigate}
                 />
               ))}
             </div>

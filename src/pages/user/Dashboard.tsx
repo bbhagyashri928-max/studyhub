@@ -5,7 +5,7 @@ import { db } from '@/services/db';
 import { 
   BookOpen, ArrowRight, CheckCircle2, 
   FileText, Zap, BarChart2, Award, 
-  X
+  X, Sparkles
 } from 'lucide-react';
 
 interface DashboardProps {
@@ -351,6 +351,37 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
             </div>
           </div>
 
+        </div>
+
+        {/* Featured Educational Quest: The Logic Kingdom */}
+        <div className="rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-[#044E39] via-[#065F46] to-[#0A3D2E] text-white border border-emerald-800/40 shadow-md flex flex-col md:flex-row items-center justify-between gap-5 relative overflow-hidden">
+          <div className="absolute right-0 top-0 w-72 h-72 bg-amber-400/10 rounded-full blur-3xl pointer-events-none" />
+          
+          <div className="flex items-center gap-4 relative z-10">
+            <div className="w-13 h-13 sm:w-16 sm:h-16 rounded-2xl bg-amber-400/20 text-amber-300 text-3xl flex items-center justify-center flex-shrink-0 shadow-md border border-amber-400/30">
+              👑
+            </div>
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-black uppercase tracking-wider">
+                <Sparkles className="w-3 h-3 text-amber-300" />
+                Featured Educational Quest
+              </div>
+              <h3 className="text-base sm:text-lg font-black text-white">
+                The Logic Kingdom – 6-Stage Program Design Game
+              </h3>
+              <p className="text-xs text-emerald-100/90 leading-relaxed max-w-xl">
+                Master Algorithms, Flowchart Symbols, Variable Swapping, Branching, and Execution Tracing through genuine interactive puzzle challenges.
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={() => onNavigate('logic-kingdom')}
+            className="w-full md:w-auto px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-navy-950 font-black text-xs shadow-lg transition-all flex items-center justify-center gap-2 flex-shrink-0 active:scale-95"
+          >
+            <span>Play Logic Kingdom</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       </section>
 
