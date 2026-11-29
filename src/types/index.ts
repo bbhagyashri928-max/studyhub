@@ -177,6 +177,53 @@ export interface StageQuiz {
   explanation: string;
 }
 
+export interface SolvedExample {
+  title: string;
+  problem: string;
+  dryRunSteps: string[];
+  result: string;
+  explanation?: string;
+}
+
+export interface ComparisonTable {
+  title: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface ExamNotesSection {
+  marks1Questions: Array<{ q: string; a: string; type?: 'definition' | 'syntax' | 'mcq' | 'true_false' }>;
+  marks2Questions: Array<{ q: string; a: string }>;
+  marks4Questions: Array<{ q: string; a: string; code?: string; dryRun?: string }>;
+  marks6Questions: Array<{
+    q: string;
+    theory: string;
+    algorithm: string[];
+    sourceCode: string;
+    sampleInput?: string;
+    expectedOutput: string;
+    explanation: string;
+  }>;
+}
+
+export interface MockExamQuestion {
+  id: string;
+  question: string;
+  codeSnippet?: string;
+  options?: string[];
+  correctAnswer: string;
+  explanation: string;
+  conceptCategory: string;
+  marks: number;
+}
+
+export interface MockExamData {
+  title: string;
+  totalMarks: number;
+  durationMinutes: number;
+  questions: MockExamQuestion[];
+}
+
 export interface StageContent {
   explanation: string;
   definitions?: string[];
@@ -186,6 +233,14 @@ export interface StageContent {
   lineByLineExplanation?: StageLineExplanation[];
   expectedOutput?: string;
   pointsToRemember: string[];
+  learningObjectives?: string[];
+  terminology?: Array<{ term: string; definition: string }>;
+  solvedExamples?: SolvedExample[];
+  comparisonTables?: ComparisonTable[];
+  commonMistakes?: string[];
+  revisionNotes?: string[];
+  examNotes?: ExamNotesSection;
+  mockExam?: MockExamData;
 }
 
 export interface Stage {

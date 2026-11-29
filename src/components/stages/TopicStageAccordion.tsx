@@ -3,8 +3,7 @@ import { Topic, Stage, CourseId } from '@/types';
 import { db } from '@/services/db';
 import { getStageGameInfo } from '@/components/games/ConceptGameHub';
 import { 
-  ChevronRight, ChevronDown, Check, Lock, Sparkles, Circle, Gamepad2, 
-  Crown, ArrowRight 
+  ChevronRight, ChevronDown, Check, Lock, Sparkles, Circle, Gamepad2 
 } from 'lucide-react';
 
 interface TopicStageAccordionProps {
@@ -76,7 +75,11 @@ export const TopicStageAccordion: React.FC<TopicStageAccordionProps> = ({
 
         {/* Right Status Pill (Matches Reference Mockup: Completed / Not Started + Lock) */}
         <div className="flex items-center gap-2 flex-shrink-0 ml-2">
-          {isTopicFullyCompleted ? (
+          {stages.length === 0 ? (
+            <span className="px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium bg-slate-100 text-slate-500 dark:bg-navy-900 dark:text-slate-400 border border-slate-200/80 dark:border-navy-800">
+              0 Stages
+            </span>
+          ) : isTopicFullyCompleted ? (
             <span className="px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
               Completed
             </span>
@@ -100,41 +103,6 @@ export const TopicStageAccordion: React.FC<TopicStageAccordionProps> = ({
         <div className="px-3 sm:px-6 pb-5 pt-3 border-t border-slate-100 dark:border-navy-900/60 bg-[#FBFBFA]/60 dark:bg-navy-950/40">
           
           <div className="space-y-3">
-            {/* The Logic Kingdom Featured Quest Banner for Unit 1 Topic 1 */}
-            {(topic.title.toLowerCase().includes('algorithm') || topic.title.toLowerCase().includes('program design') || topic.id === 'c-u1-t1') && (
-              <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-[#044E39] via-[#065F46] to-[#0D9488] text-white flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md border border-emerald-500/30">
-                <div className="flex items-center gap-3">
-                  <span className="w-10 h-10 rounded-2xl bg-amber-400/20 text-amber-300 text-xl flex items-center justify-center flex-shrink-0 shadow-xs">
-                    👑
-                  </span>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-extrabold text-xs sm:text-sm text-white">The Logic Kingdom Quest</h4>
-                      <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[9px] font-black uppercase">
-                        6 Interactive Stages
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-emerald-100/90 leading-tight mt-0.5">
-                      Play the official Unit 1 educational puzzle game: Algorithm Explorer, Architect, Symbol Master, Flow Builder &amp; more!
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onNavigate) {
-                      onNavigate('logic-kingdom');
-                    }
-                  }}
-                  className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-navy-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5 flex-shrink-0"
-                >
-                  <span>Play Quest</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
             <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-medium gap-1.5 pb-1 border-b border-slate-100 dark:border-navy-900/40">
               <span className="flex items-center gap-1.5 font-bold text-teal-700 dark:text-teal-400">
                 <Gamepad2 className="w-3.5 h-3.5 text-teal-500" />
@@ -151,62 +119,73 @@ export const TopicStageAccordion: React.FC<TopicStageAccordionProps> = ({
             </div>
 
             {/* Responsive Numbered Rectangular Stage Grid */}
-            <div className="grid grid-cols-4 xs:grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-11 xl:grid-cols-12 gap-2 sm:gap-2.5">
-              {stages.map((stage) => {
-                const isCompleted = progress.completedStageIds.includes(stage.id);
-                const isUnlocked = db.isStageUnlocked(userId, courseId, stage, stages);
-                const isCurrent = isUnlocked && !isCompleted && (
-                  stage.stageNumber === 1 || 
-                  progress.completedStageIds.includes(stages[stage.stageNumber - 2]?.id)
-                );
-                const gameInfo = getStageGameInfo(stage);
+            {stages.length === 0 ? (
+              <div className="py-6 px-4 text-center rounded-xl bg-slate-50 dark:bg-navy-900/40 border border-dashed border-slate-200 dark:border-navy-800 space-y-1">
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  No lesson stages in this topic yet.
+                </p>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                  Ready for new curriculum content.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-4 xs:grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-11 xl:grid-cols-12 gap-2 sm:gap-2.5">
+                {stages.map((stage) => {
+                  const isCompleted = progress.completedStageIds.includes(stage.id);
+                  const isUnlocked = db.isStageUnlocked(userId, courseId, stage, stages);
+                  const isCurrent = isUnlocked && !isCompleted && (
+                    stage.stageNumber === 1 || 
+                    progress.completedStageIds.includes(stages[stage.stageNumber - 2]?.id)
+                  );
+                  const gameInfo = getStageGameInfo(stage);
 
-                return (
-                  <button
-                    key={stage.id}
-                    disabled={!isUnlocked}
-                    onClick={() => isUnlocked && onSelectStage(stage, stages)}
-                    title={`Stage ${stage.stageNumber}: ${stage.title} • Game: ${gameInfo.label}${!isUnlocked ? ' (Locked - complete prior stage first)' : ''}`}
-                    className={`relative w-full h-12 sm:h-14 rounded-xl flex flex-col items-center justify-center font-mono text-xs sm:text-sm font-bold transition-all duration-150 select-none group/stage ${
-                      isCurrent
-                        ? 'bg-[#0B4B52] text-white border-2 border-teal-300 ring-2 ring-teal-400/50 shadow-md hover:scale-105'
-                        : isCompleted
-                        ? 'bg-[#0B4B52] text-white border border-[#146A74] hover:bg-[#125D66] shadow-2xs'
-                        : isUnlocked
-                        ? 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-200 border-2 border-dashed border-teal-400/80 hover:bg-teal-50 hover:text-teal-700'
-                        : 'bg-[#101F33] text-slate-300/80 border border-[#1A2E4B] cursor-not-allowed opacity-90'
-                    }`}
-                  >
-                    {/* Glowing Star/Diamond badge for Current active stage */}
-                    {isCurrent && (
-                      <span className="absolute top-1 left-1 text-[8px] leading-none text-amber-300">
-                        ✦
+                  return (
+                    <button
+                      key={stage.id}
+                      disabled={!isUnlocked}
+                      onClick={() => isUnlocked && onSelectStage(stage, stages)}
+                      title={`Stage ${stage.stageNumber}: ${stage.title} • Game: ${gameInfo.label}${!isUnlocked ? ' (Locked - complete prior stage first)' : ''}`}
+                      className={`relative w-full h-12 sm:h-14 rounded-xl flex flex-col items-center justify-center font-mono text-xs sm:text-sm font-bold transition-all duration-150 select-none group/stage ${
+                        isCurrent
+                          ? 'bg-[#0B4B52] text-white border-2 border-teal-300 ring-2 ring-teal-400/50 shadow-md hover:scale-105'
+                          : isCompleted
+                          ? 'bg-[#0B4B52] text-white border border-[#146A74] hover:bg-[#125D66] shadow-2xs'
+                          : isUnlocked
+                          ? 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-200 border-2 border-dashed border-teal-400/80 hover:bg-teal-50 hover:text-teal-700'
+                          : 'bg-[#101F33] text-slate-300/80 border border-[#1A2E4B] cursor-not-allowed opacity-90'
+                      }`}
+                    >
+                      {/* Glowing Star/Diamond badge for Current active stage */}
+                      {isCurrent && (
+                        <span className="absolute top-1 left-1 text-[8px] leading-none text-amber-300">
+                          ✦
+                        </span>
+                      )}
+
+                      {/* Stage Number & Content */}
+                      <span className="leading-none text-xs sm:text-sm">{stage.stageNumber}</span>
+
+                      {/* Mini Game Icon Badge */}
+                      <span className="text-[10px] leading-none mt-1 opacity-80 group-hover/stage:scale-110 transition-transform">
+                        {gameInfo.icon}
                       </span>
-                    )}
 
-                    {/* Stage Number & Content */}
-                    <span className="leading-none text-xs sm:text-sm">{stage.stageNumber}</span>
+                      {/* Lock Icon for Locked stages */}
+                      {!isUnlocked && (
+                        <Lock className="w-2.5 h-2.5 text-slate-400 absolute bottom-1" />
+                      )}
 
-                    {/* Mini Game Icon Badge */}
-                    <span className="text-[10px] leading-none mt-1 opacity-80 group-hover/stage:scale-110 transition-transform">
-                      {gameInfo.icon}
-                    </span>
-
-                    {/* Lock Icon for Locked stages */}
-                    {!isUnlocked && (
-                      <Lock className="w-2.5 h-2.5 text-slate-400 absolute bottom-1" />
-                    )}
-
-                    {/* Circular Checkmark badge for completed stages */}
-                    {isCompleted && (
-                      <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 text-white rounded-full flex items-center justify-center text-[10px] font-bold shadow-2xs ring-1 ring-white dark:ring-navy-900">
-                        ✓
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                      {/* Circular Checkmark badge for completed stages */}
+                      {isCompleted && (
+                        <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 text-white rounded-full flex items-center justify-center text-[10px] font-bold shadow-2xs ring-1 ring-white dark:ring-navy-900">
+                          ✓
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
           </div>
 

@@ -156,7 +156,7 @@ function saveToStorage<T>(key: string, data: T): void {
 export const db = {
   // Initialization
   init: () => {
-    const DB_VERSION = 'codeviva_stages_games_v13';
+    const DB_VERSION = 'codeviva_clean_5_units_v16';
     if (localStorage.getItem('codeverse_curriculum_version') !== DB_VERSION) {
       saveToStorage(KEYS.UNITS, [...cUnits, ...cppUnits]);
       saveToStorage(KEYS.QUIZZES, [...cQuizzes, ...cppQuizzes]);

@@ -4,10 +4,13 @@ import { db } from '@/services/db';
 import confetti from 'canvas-confetti';
 import { ConceptGameHub, getStageGameInfo } from '@/components/games/ConceptGameHub';
 import { HandsOnCodeLab } from '@/components/games/HandsOnCodeLab';
-import { 
-  X, CheckCircle2, ChevronLeft, ChevronRight, BookOpen, 
-  Code2, Terminal, Lightbulb, AlertCircle, Sparkles, Check, 
-  HelpCircle, ArrowRight, Award, Copy, Gamepad2, Play 
+import { InteractiveOperatorLab } from '@/components/code-editor/InteractiveOperatorLab';
+import { MockExamRunner } from '@/components/stages/MockExamRunner';
+import {
+  X, CheckCircle2, ChevronLeft, ChevronRight, BookOpen,
+  Code2, Terminal, Lightbulb, AlertCircle, Sparkles, Check,
+  HelpCircle, ArrowRight, Award, Copy, Gamepad2, Play,
+  Target, BrainCircuit, Table, AlertTriangle, FileText, GraduationCap
 } from 'lucide-react';
 
 interface StageModalReaderProps {
@@ -31,7 +34,7 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
   onProgressUpdated,
   onNavigateToStepLearn
 }) => {
-  const [activeTab, setActiveTab] = useState<'concept' | 'game' | 'lab'>('concept');
+  const [activeTab, setActiveTab] = useState<'concept' | 'exam' | 'game' | 'lab' | 'mock'>('concept');
   const [selectedQuizOption, setSelectedQuizOption] = useState<number | null>(null);
   const [isQuizSubmitted, setIsQuizSubmitted] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -57,12 +60,10 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
     onProgressUpdated();
   };
 
-  const handleCopyCode = () => {
-    if (stage.content.codeSnippet) {
-      navigator.clipboard.writeText(stage.content.codeSnippet);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
-    }
+  const handleCopyCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
   };
 
   const handleNext = () => {
@@ -85,10 +86,10 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-navy-950/80 backdrop-blur-sm animate-in fade-in duration-150">
-      
+
       {/* Modal Card Container */}
       <div className="bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-soft-lg overflow-hidden animate-in zoom-in-95 duration-150">
-        
+
         {/* Top Header Bar */}
         <div className="px-6 py-4 border-b border-navy-100 dark:border-navy-800 flex items-center justify-between bg-slate-50/50 dark:bg-navy-950/60">
           <div className="flex items-center gap-3">
@@ -122,7 +123,7 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
           </div>
         </div>
 
-        {/* Learning Modality Tab Navigation (Concept, Game, Hands-on Lab) */}
+        {/* Learning Modality Tab Navigation (Concept, Exam Notes, Game, Lab, Mock Exam) */}
         <div className="px-3 sm:px-6 py-2 sm:py-2.5 bg-slate-100 dark:bg-navy-950/80 border-b border-navy-100 dark:border-navy-800 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
           <button
             onClick={() => setActiveTab('concept')}
@@ -133,8 +134,22 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>📖 Concept & Theory</span>
+            <span>📖 Theory & Notes</span>
           </button>
+
+          {stage.content.examNotes && (
+            <button
+              onClick={() => setActiveTab('exam')}
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap flex-shrink-0 ${
+                activeTab === 'exam'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm font-extrabold'
+                  : 'text-slate-500 hover:text-amber-500 dark:hover:text-amber-300'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>📝 University Exam Bank</span>
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('game')}
@@ -158,13 +173,28 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
             }`}
           >
             <Terminal className="w-3.5 h-3.5" />
-            <span>⚡ Hands-on Practice Lab</span>
+            <span>⚡ C++ Code Lab</span>
           </button>
+
+          {stage.content.mockExam && (
+            <button
+              onClick={() => setActiveTab('mock')}
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold flex items-center gap-1.5 sm:gap-2 transition-all relative whitespace-nowrap flex-shrink-0 ${
+                activeTab === 'mock'
+                  ? 'bg-purple-600 text-white shadow-sm font-extrabold'
+                  : 'text-slate-500 hover:text-purple-500 dark:hover:text-purple-300'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5 text-amber-300" />
+              <span>🏆 50M Mock Exam</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-navy-950 text-[9px] font-black">50M</span>
+            </button>
+          )}
         </div>
 
         {/* Scrollable Content Area */}
         <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 space-y-7">
-          
+
           {/* TAB 1: CONCEPT & THEORY */}
           {activeTab === 'concept' && (
             <>
@@ -180,43 +210,58 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                 </h1>
               </div>
 
-              {/* Game Callout Banner */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-500/15 via-teal-500/5 to-transparent border border-teal-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-teal-500/20 text-teal-400 flex items-center justify-center text-xl flex-shrink-0">
-                    {stageGame.icon}
+              {/* 2. Learning Objectives */}
+              {stage.content.learningObjectives && stage.content.learningObjectives.length > 0 && (
+                <div className="p-4 rounded-2xl bg-teal-50/70 dark:bg-teal-950/25 border border-teal-200 dark:border-teal-800/60 space-y-2">
+                  <div className="font-bold flex items-center gap-1.5 text-teal-900 dark:text-teal-200 text-xs uppercase tracking-wider">
+                    <Target className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                    <span>Learning Objectives</span>
                   </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-navy-900 dark:text-white flex items-center gap-1.5">
-                      <span>Interactive Stage Game: {stageGame.label}</span>
-                      <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-teal-500/20 text-teal-600 dark:text-teal-300 font-bold">XP Bonus</span>
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      {stageGame.desc}
-                    </p>
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {stage.content.learningObjectives.map((obj, idx) => (
+                      <li key={idx} className="text-xs text-teal-950 dark:text-teal-200 flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-teal-500 flex-shrink-0 mt-0.5" />
+                        <span>{obj}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* 3. Core Terminology & Concept Definitions */}
+              {stage.content.terminology && stage.content.terminology.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <BrainCircuit className="w-3.5 h-3.5 text-purple-500" />
+                    <span>Core Terminology & Technical Definitions</span>
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {stage.content.terminology.map((item, idx) => (
+                      <div key={idx} className="p-3 rounded-xl bg-purple-50/60 dark:bg-purple-950/25 border border-purple-200/80 dark:border-purple-800/40 space-y-1">
+                        <div className="font-bold text-xs text-purple-950 dark:text-purple-200 font-mono">
+                          {item.term}
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {item.definition}
+                        </p>
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <button
-                  onClick={() => setActiveTab('game')}
-                  className="px-3.5 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm flex-shrink-0"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Play {stageGame.label} →</span>
-                </button>
-              </div>
+              )}
 
-              {/* 2. Simple Explanation */}
-              <div className="bg-slate-50 dark:bg-navy-950 p-5 rounded-2xl border border-slate-200 dark:border-navy-800">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+              {/* 4. Main Theoretical Explanation */}
+              <div className="p-5 rounded-2xl bg-white dark:bg-navy-950/60 border border-slate-200/80 dark:border-navy-800 space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                   <BookOpen className="w-3.5 h-3.5 text-teal-500" />
-                  <span>Core Explanation</span>
+                  <span>Theoretical Foundations</span>
                 </h3>
-                <p className="text-sm sm:text-base text-navy-900 dark:text-slate-200 leading-relaxed font-normal">
+                <div className="prose prose-slate dark:prose-invert max-w-none text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-line">
                   {stage.content.explanation}
-                </p>
+                </div>
               </div>
 
-              {/* 3. Important Definitions */}
+              {/* 5. Important Definitions */}
               {stage.content.definitions && stage.content.definitions.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -225,8 +270,8 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {stage.content.definitions.map((def, idx) => (
-                      <div 
-                        key={idx} 
+                      <div
+                        key={idx}
                         className="p-3.5 rounded-xl bg-ivory-100 dark:bg-navy-950/80 border border-slate-200 dark:border-navy-800 text-xs text-navy-900 dark:text-slate-300 leading-relaxed"
                       >
                         📌 {def}
@@ -236,7 +281,7 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                 </div>
               )}
 
-              {/* 4. Syntax Specification */}
+              {/* 6. Syntax Specification */}
               {stage.content.syntax && (
                 <div className="space-y-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -249,7 +294,7 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                 </div>
               )}
 
-              {/* 5. Real-Life Example / Analogy */}
+              {/* 7. Real-Life Example / Analogy */}
               {stage.content.realLifeExample && (
                 <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-xs text-amber-900 dark:text-amber-300 space-y-1">
                   <div className="font-bold flex items-center gap-1.5">
@@ -262,7 +307,37 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                 </div>
               )}
 
-              {/* 6. Code Example */}
+              {/* 8. Comparison Tables */}
+              {stage.content.comparisonTables && stage.content.comparisonTables.map((tbl, idx) => (
+                <div key={idx} className="space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <Table className="w-3.5 h-3.5 text-cyan-500" />
+                    <span>{tbl.title}</span>
+                  </h3>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-navy-800 shadow-2xs">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-100 dark:bg-navy-950 text-slate-700 dark:text-slate-300 font-bold uppercase tracking-wider text-[10px]">
+                        <tr>
+                          {tbl.headers.map((h, hIdx) => (
+                            <th key={hIdx} className="px-3 py-2 border-b border-slate-200 dark:border-navy-800">{h}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-navy-800">
+                        {tbl.rows.map((r, rIdx) => (
+                          <tr key={rIdx} className="hover:bg-slate-50 dark:hover:bg-navy-800/50">
+                            {r.map((cell, cIdx) => (
+                              <td key={cIdx} className="px-3 py-2 text-slate-700 dark:text-slate-300 font-mono text-[11px]">{cell}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
+
+              {/* 9. Code Example */}
               {stage.content.codeSnippet && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -279,7 +354,7 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                         <span>Run in Practice Lab</span>
                       </button>
                       <button
-                        onClick={handleCopyCode}
+                        onClick={() => handleCopyCode(stage.content.codeSnippet || '')}
                         className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-teal-500 transition-colors"
                       >
                         <Copy className="w-3 h-3" />
@@ -293,7 +368,7 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                 </div>
               )}
 
-              {/* 7. Line-by-Line Code Explanation */}
+              {/* 10. Line-by-Line Code Explanation */}
               {stage.content.lineByLineExplanation && stage.content.lineByLineExplanation.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -302,8 +377,8 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                   </h3>
                   <div className="space-y-1.5">
                     {stage.content.lineByLineExplanation.map((item, idx) => (
-                      <div 
-                        key={idx} 
+                      <div
+                        key={idx}
                         className="p-3 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 text-xs flex flex-col sm:flex-row gap-2"
                       >
                         <code className="font-mono text-teal-600 dark:text-teal-400 font-bold sm:w-1/3 flex-shrink-0">
@@ -318,7 +393,7 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                 </div>
               )}
 
-              {/* 8. Expected Terminal Output */}
+              {/* 11. Expected Terminal Output */}
               {stage.content.expectedOutput && (
                 <div className="space-y-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -331,7 +406,66 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                 </div>
               )}
 
-              {/* 9. Important Points to Remember */}
+              {/* 12. Solved Step-by-Step Numerical Examples */}
+              {stage.content.solvedExamples && stage.content.solvedExamples.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Step-by-Step Solved Numerical Examples</span>
+                  </h3>
+                  <div className="space-y-3">
+                    {stage.content.solvedExamples.map((ex, idx) => (
+                      <div key={idx} className="p-4 rounded-xl bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/40 space-y-2">
+                        <div className="font-bold text-xs text-amber-950 dark:text-amber-200 flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center font-bold text-[10px]">{idx + 1}</span>
+                          <span>{ex.title}</span>
+                        </div>
+                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                          <strong>Problem:</strong> {ex.problem}
+                        </p>
+                        {ex.dryRunSteps && ex.dryRunSteps.length > 0 && (
+                          <div className="p-2.5 rounded-lg bg-white dark:bg-navy-900 border border-amber-300/60 dark:border-amber-800/60 text-[11px] font-mono text-slate-700 dark:text-slate-300 space-y-1">
+                            <strong>Step-by-Step Dry Run:</strong>
+                            <ol className="list-decimal list-inside space-y-0.5">
+                              {ex.dryRunSteps.map((step, sIdx) => (
+                                <li key={sIdx}>{step}</li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
+                        <p className="text-xs text-slate-800 dark:text-slate-200 font-bold">
+                          <strong>Final Result:</strong> <span className="font-mono text-emerald-600 dark:text-emerald-400">{ex.result}</span>
+                        </p>
+                        {ex.explanation && (
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                            💡 {ex.explanation}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 13. Common Mistakes & Traps */}
+              {stage.content.commonMistakes && stage.content.commonMistakes.length > 0 && (
+                <div className="p-4 rounded-2xl bg-rose-50/60 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-800/60 space-y-2">
+                  <div className="font-bold flex items-center gap-1.5 text-rose-900 dark:text-rose-200 text-xs uppercase tracking-wider">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                    <span>Common Student Mistakes & Traps</span>
+                  </div>
+                  <ul className="space-y-1.5">
+                    {stage.content.commonMistakes.map((mistake, idx) => (
+                      <li key={idx} className="text-xs text-rose-950 dark:text-rose-200 flex items-start gap-1.5">
+                        <span className="text-rose-500 font-bold">⚠️</span>
+                        <span>{mistake}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* 14. Important Points to Remember */}
               {stage.content.pointsToRemember && stage.content.pointsToRemember.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -340,8 +474,8 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                   </h3>
                   <ul className="space-y-1.5">
                     {stage.content.pointsToRemember.map((point, idx) => (
-                      <li 
-                        key={idx} 
+                      <li
+                        key={idx}
                         className="text-xs text-slate-700 dark:text-slate-300 flex items-start gap-2"
                       >
                         <span className="text-teal-500 font-bold">•</span>
@@ -352,7 +486,25 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
                 </div>
               )}
 
-              {/* 10. Short Knowledge-Check Question */}
+              {/* 15. Revision Notes (PUMA'S REBL TAC) */}
+              {stage.content.revisionNotes && stage.content.revisionNotes.length > 0 && (
+                <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200 dark:border-blue-800/60 space-y-2">
+                  <div className="font-bold flex items-center gap-1.5 text-blue-900 dark:text-blue-200 text-xs uppercase tracking-wider">
+                    <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    <span>Exam Quick Revision Summary</span>
+                  </div>
+                  <ul className="space-y-1">
+                    {stage.content.revisionNotes.map((rev, idx) => (
+                      <li key={idx} className="text-xs text-blue-950 dark:text-blue-200 flex items-start gap-1.5">
+                        <span className="text-blue-500 font-bold">✓</span>
+                        <span>{rev}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* 16. Short Knowledge-Check Question */}
               {stage.quiz && (
                 <div className="p-5 rounded-2xl bg-teal-50/50 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800/60 space-y-3">
                   <div className="flex items-center gap-2">
@@ -415,9 +567,185 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
             </>
           )}
 
-          {/* TAB 2: PLAY CONCEPT GAME */}
+          {/* TAB 2: UNIVERSITY EXAM NOTES & BANK */}
+          {activeTab === 'exam' && stage.content.examNotes && (
+            <div className="space-y-6 animate-in fade-in">
+              <div className="space-y-1">
+                <span className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <GraduationCap className="w-4 h-4" />
+                  <span>University Examination Preparation Bank</span>
+                </span>
+                <h2 className="text-xl sm:text-2xl font-extrabold text-navy-900 dark:text-white">
+                  Exam Notes: {stage.title}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Comprehensive questions directly compiled from university past papers and syllabus requirements.
+                </p>
+              </div>
+
+              {/* 1-Mark Questions */}
+              {stage.content.examNotes.marks1Questions.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 pb-1 border-b border-slate-200 dark:border-navy-800">
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 text-[11px] font-bold">1 Mark</span>
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                      Short Definitions, Syntax & Rules
+                    </h3>
+                  </div>
+                  <div className="space-y-2">
+                    {stage.content.examNotes.marks1Questions.map((q, idx) => (
+                      <div key={idx} className="p-3 rounded-xl bg-slate-50 dark:bg-navy-950/70 border border-slate-200/90 dark:border-navy-800 space-y-1 text-xs">
+                        <div className="font-bold text-navy-950 dark:text-white flex items-start gap-2">
+                          <span className="text-blue-500 font-mono font-bold">Q{idx + 1}.</span>
+                          <span>{q.q}</span>
+                        </div>
+                        <div className="pl-5 text-slate-600 dark:text-slate-300 font-mono text-[11px]">
+                          <strong>Ans:</strong> {q.a}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 2-Mark Questions */}
+              {stage.content.examNotes.marks2Questions.length > 0 && (
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center gap-2 pb-1 border-b border-slate-200 dark:border-navy-800">
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold">2 Marks</span>
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                      Conceptual Differentiations & Explanations
+                    </h3>
+                  </div>
+                  <div className="space-y-2.5">
+                    {stage.content.examNotes.marks2Questions.map((q, idx) => (
+                      <div key={idx} className="p-3.5 rounded-xl bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 space-y-1.5 text-xs">
+                        <div className="font-bold text-navy-950 dark:text-white flex items-start gap-2">
+                          <span className="text-emerald-600 font-mono font-bold">Q{idx + 1}.</span>
+                          <span>{q.q}</span>
+                        </div>
+                        <div className="pl-5 text-slate-700 dark:text-slate-300 leading-relaxed">
+                          <strong>Ans:</strong> {q.a}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 4-Mark Questions */}
+              {stage.content.examNotes.marks4Questions.length > 0 && (
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center gap-2 pb-1 border-b border-slate-200 dark:border-navy-800">
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[11px] font-bold">4 Marks</span>
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                      Evaluations, Precedence Tracing & Dry Runs
+                    </h3>
+                  </div>
+                  <div className="space-y-3">
+                    {stage.content.examNotes.marks4Questions.map((q, idx) => (
+                      <div key={idx} className="p-4 rounded-xl bg-amber-50/40 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/40 space-y-2 text-xs">
+                        <div className="font-bold text-navy-950 dark:text-white flex items-start gap-2">
+                          <span className="text-amber-600 font-mono font-bold">Q{idx + 1}.</span>
+                          <span>{q.q}</span>
+                        </div>
+                        <div className="pl-5 text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                          <strong>Solution:</strong><br />{q.a}
+                        </div>
+                        {q.code && (
+                          <pre className="p-3 rounded-lg font-mono text-[11px] bg-navy-950 text-emerald-300 border border-navy-800 overflow-x-auto">
+                            {q.code}
+                          </pre>
+                        )}
+                        {q.dryRun && (
+                          <div className="p-2.5 rounded-lg bg-white dark:bg-navy-900 border border-amber-300/60 dark:border-amber-800/60 text-[11px] font-mono text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                            <strong>Execution Trace / Dry-Run Table:</strong><br />{q.dryRun}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 6-Mark Questions */}
+              {stage.content.examNotes.marks6Questions.length > 0 && (
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center gap-2 pb-1 border-b border-slate-200 dark:border-navy-800">
+                    <span className="px-2.5 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 text-[11px] font-bold">6 Marks</span>
+                    <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                      Full Engineering Problems (Theory, Algorithm & Complete Code)
+                    </h3>
+                  </div>
+                  <div className="space-y-4">
+                    {stage.content.examNotes.marks6Questions.map((q, idx) => (
+                      <div key={idx} className="p-4 rounded-2xl bg-purple-50/40 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-800/40 space-y-3 text-xs">
+                        <div className="font-bold text-navy-950 dark:text-white flex items-start gap-2 text-sm">
+                          <span className="text-purple-600 font-mono font-bold">Q{idx + 1}.</span>
+                          <span>{q.q}</span>
+                        </div>
+
+                        {q.theory && (
+                          <div className="p-3 rounded-xl bg-white dark:bg-navy-900 border border-purple-200 dark:border-purple-800/40 space-y-1">
+                            <span className="font-bold text-purple-900 dark:text-purple-200 uppercase text-[10px] tracking-wider">
+                              Theoretical Principle
+                            </span>
+                            <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                              {q.theory}
+                            </p>
+                          </div>
+                        )}
+
+                        {q.algorithm && q.algorithm.length > 0 && (
+                          <div className="p-3 rounded-xl bg-white dark:bg-navy-900 border border-purple-200 dark:border-purple-800/40 space-y-1">
+                            <span className="font-bold text-purple-900 dark:text-purple-200 uppercase text-[10px] tracking-wider">
+                              Step-by-Step Algorithm
+                            </span>
+                            <ol className="list-decimal list-inside space-y-1 text-slate-700 dark:text-slate-300">
+                              {q.algorithm.map((step, sIdx) => (
+                                <li key={sIdx}>{step}</li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-purple-900 dark:text-purple-200 uppercase text-[10px] tracking-wider">
+                              Complete Source Code
+                            </span>
+                            <button
+                              onClick={() => handleCopyCode(q.sourceCode)}
+                              className="text-[10px] text-slate-400 hover:text-purple-500 font-bold flex items-center gap-1"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>Copy</span>
+                            </button>
+                          </div>
+                          <pre className="p-3.5 rounded-xl font-mono text-xs bg-navy-950 text-emerald-300 border border-navy-800 overflow-x-auto leading-relaxed">
+                            {q.sourceCode}
+                          </pre>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
+                          <div className="p-2.5 rounded-lg bg-slate-100 dark:bg-navy-950 border border-slate-200 dark:border-navy-800">
+                            <strong>Sample Input:</strong><br />{q.sampleInput}
+                          </div>
+                          <div className="p-2.5 rounded-lg bg-slate-100 dark:bg-navy-950 border border-slate-200 dark:border-navy-800">
+                            <strong>Expected Output:</strong><br />{q.expectedOutput}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: PLAY CONCEPT GAME */}
           {activeTab === 'game' && (
-            <div className="space-y-4">
+            <div className="space-y-4 animate-in fade-in">
               <div className="space-y-1">
                 <span className="text-xs font-bold text-teal-600 dark:text-teal-400 uppercase tracking-wider">
                   Interactive Game Learning Mode
@@ -434,25 +762,51 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
             </div>
           )}
 
-          {/* TAB 3: HANDS-ON PRACTICE LAB */}
+          {/* TAB 4: HANDS-ON PRACTICE LAB */}
           {activeTab === 'lab' && (
-            <div className="space-y-4">
+            <div className="space-y-4 animate-in fade-in">
               <div className="space-y-1">
                 <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                  Live Code Experiment Sandbox
+                  Live Code Experiment Sandbox (Judge0 CE Compiler)
                 </span>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-navy-900 dark:text-white">
                   Hands-on Code Lab: {stage.title}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Modify the source code, test custom values, and watch the output compile in real time!
+                  Modify the source code, test custom inputs, and compile with GCC in real time!
                 </p>
               </div>
 
-              <HandsOnCodeLab
-                initialCodeSnippet={stage.content.codeSnippet}
-                expectedOutput={stage.content.expectedOutput}
-                conceptTitle={stage.title}
+              {stage.topicId === 'cpp-u2-t4' || stage.id.startsWith('cpp-u2-t4') || stage.topicId === 'c-u2-t1' || stage.id.startsWith('c-u2-t1') ? (
+                <InteractiveOperatorLab
+                  initialCode={stage.content.codeSnippet}
+                  expectedOutput={stage.content.expectedOutput}
+                  title={stage.title}
+                  lessonExplanation={stage.content.explanation}
+                  hints={stage.content.pointsToRemember}
+                  defaultStdin="10\n3"
+                  onPassedTests={() => handleMarkCompleted()}
+                />
+              ) : (
+                <HandsOnCodeLab
+                  initialCodeSnippet={stage.content.codeSnippet}
+                  expectedOutput={stage.content.expectedOutput}
+                  conceptTitle={stage.title}
+                />
+              )}
+            </div>
+          )}
+
+          {/* TAB 5: FINAL 50-MARK MOCK EXAMINATION */}
+          {activeTab === 'mock' && stage.content.mockExam && (
+            <div className="space-y-4 animate-in fade-in">
+              <MockExamRunner
+                examData={stage.content.mockExam}
+                onExamCompleted={(score, maxMarks) => {
+                  if (score / maxMarks >= 0.7) {
+                    handleMarkCompleted();
+                  }
+                }}
               />
             </div>
           )}
@@ -461,7 +815,7 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
 
         {/* Bottom Navigation & Completion Bar */}
         <div className="px-6 py-4 border-t border-navy-100 dark:border-navy-800 flex items-center justify-between bg-slate-50/50 dark:bg-navy-950/60">
-          
+
           <button
             disabled={!hasPrev}
             onClick={handlePrev}

@@ -6,6 +6,7 @@ import { cUnit2CustomStages } from './cUnit2Stages';
 import { cUnit3CustomStages } from './cUnit3Stages';
 import { cUnit4CustomStages } from './cUnit4Stages';
 import { cUnit5CustomStages } from './cUnit5Stages';
+import { cppUnit2Topic4Stages } from './cppUnit2Stages';
 
 /**
  * Educational Stage Generator for C & C++ Topics
@@ -142,9 +143,14 @@ export function buildMasterStageSeed(): Stage[] {
   // 2. Seed C++ Units and Topics
   cppUnits.forEach(unit => {
     unit.topics.forEach((topic, idx) => {
-      const stageCount = [12, 10, 14, 8, 12][idx % 5] || 10;
-      const topicStages = createDefaultTopicStages('cpp', unit.id, topic.id, topic.title, stageCount);
-      allStages.push(...topicStages);
+      if (topic.id === 'cpp-u2-t4') {
+        // High-fidelity C++ Unit 2 Topic 4 Interactive Stages (Arithmetic, Assignment, Increment/Decrement)
+        allStages.push(...cppUnit2Topic4Stages);
+      } else {
+        const stageCount = [12, 10, 14, 8, 12][idx % 5] || 10;
+        const topicStages = createDefaultTopicStages('cpp', unit.id, topic.id, topic.title, stageCount);
+        allStages.push(...topicStages);
+      }
     });
   });
 

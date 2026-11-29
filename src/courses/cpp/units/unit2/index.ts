@@ -233,8 +233,8 @@ int main() {
       unitId: 'cpp-unit-2',
       courseId: 'cpp',
       order: 4,
-      title: 'C++ Operators: Arithmetic, Relational, Logical, Bitwise & Ternary',
-      summary: 'Master the complete operator toolkit in C++, evaluation mechanics, prefix vs postfix traps, bitwise manipulation, and the ternary shorthand.',
+      title: 'Arithmetic, Assignment, Increment & Decrement Operators',
+      summary: 'Master arithmetic operators (+, -, *, /, %), compound assignment (=, +=, -=, *=, /=, %=), and pre vs post increment/decrement with interactive simulation games and genuine C++ execution.',
       content: {
         definition: 'Operators are symbolic tokens that direct the compiler to perform specific mathematical, relational, logical, or bitwise operations on operands. C++ features a comprehensive set of operators categorized into Arithmetic, Relational, Logical, Assignment, Increment/Decrement, Bitwise, Ternary, and Miscellaneous.',
         syntax: 'Operator Categories:\n• Arithmetic: +, -, *, /, % (modulo returns remainder; 7/2 = 3 integer division)\n• Relational: ==, !=, >, <, >=, <= (evaluates to true or false)\n• Logical: && (AND), || (OR), ! (NOT)\n• Compound Assignment: +=, -=, *=, /=, %=\n• Increment/Decrement: ++x (Prefix: increment before use), x++ (Postfix: increment after use)\n• Bitwise: & (AND), | (OR), ^ (XOR), ~ (NOT), << (Left Shift: *2), >> (Right Shift: /2)\n• Ternary (?:): condition ? value_if_true : value_if_false;\n• Miscellaneous: sizeof, & (address), * (pointer), << (stream insertion), >> (stream extraction)',

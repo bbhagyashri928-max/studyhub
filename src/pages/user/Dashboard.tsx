@@ -5,7 +5,7 @@ import { db } from '@/services/db';
 import { 
   BookOpen, ArrowRight, CheckCircle2, 
   FileText, Zap, BarChart2, Award, 
-  X, Sparkles
+  X
 } from 'lucide-react';
 
 interface DashboardProps {
@@ -98,125 +98,116 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
 
       {/* =========================================================================
           2. COMPACT STUDYHUB BANNER ("little bit small")
-          - Matches reference mockup in media_1795861432071_48ab522b.jpg
-          - Reduced padding, smaller laptop graphic, horizontal balance on mobile
-          - Badges: 2 Courses • 10 Units | 85% Progress | 12 Achievements
-          - Script Quote: “Dream it... Study it... Achieve it...”
+          - Matches exact visual hierarchy of mockup in media_1795861432071_48ab522b.jpg
+          - Centered layout: 3D Laptop illustration on top, StudyHub title, badges, and quote
+          - Compact height & padding so it fits gracefully above the curriculum
          ========================================================================= */}
-      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#061223] via-[#091D37] to-[#0A2E44] border border-[#16335C] text-white p-3.5 sm:p-5 lg:p-6 shadow-md">
-        {/* Ambient glow & waves */}
-        <div className="absolute inset-0 pointer-events-none opacity-25 bg-[radial-gradient(#22d3ee_1px,transparent_1px)] [background-size:20px_20px]" />
-        <div className="absolute right-0 bottom-0 w-64 h-24 bg-gradient-to-t from-teal-500/15 via-teal-500/5 to-transparent rounded-tl-full pointer-events-none" />
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-b from-[#061224] via-[#091C36] to-[#0A2642] border border-[#16335C] text-white p-4 sm:p-5 shadow-lg text-center flex flex-col items-center">
+        {/* Ambient background grid pattern & glow */}
+        <div className="absolute inset-0 pointer-events-none opacity-20 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:18px_18px]" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-32 bg-cyan-500/15 rounded-full blur-2xl pointer-events-none" />
 
-        <div className="relative z-10 flex items-center justify-between gap-3 sm:gap-6">
+        <div className="relative z-10 flex flex-col items-center w-full max-w-lg space-y-2 sm:space-y-2.5">
           
-          {/* Left: 3D Laptop with Glowing Cap & Books (Scaled Down for Compactness) */}
-          <div className="flex-shrink-0 flex items-center justify-center">
-            <div className="relative w-20 h-16 sm:w-32 sm:h-24 lg:w-40 lg:h-28 flex items-center justify-center">
-              <div className="absolute inset-0 bg-cyan-500/20 rounded-full blur-xl" />
+          {/* Centered 3D Laptop with Glowing Graduation Cap & Books (Compact proportion) */}
+          <div className="relative w-28 h-20 sm:w-36 sm:h-24 flex items-center justify-center flex-shrink-0">
+            <div className="absolute inset-0 bg-cyan-400/20 rounded-full blur-lg" />
 
-              {/* 3D Isometric SVG Illustration */}
-              <svg viewBox="0 0 240 180" className="w-full h-full drop-shadow-md">
-                <defs>
-                  <linearGradient id="screenBgCompact" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#081426" />
-                    <stop offset="100%" stopColor="#04263A" />
-                  </linearGradient>
-                  <linearGradient id="capGradCompact" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#38BDF8" />
-                    <stop offset="100%" stopColor="#06B6D4" />
-                  </linearGradient>
-                  <linearGradient id="book1Compact" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#D97706" />
-                    <stop offset="100%" stopColor="#F59E0B" />
-                  </linearGradient>
-                  <linearGradient id="book2Compact" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#7C3AED" />
-                    <stop offset="100%" stopColor="#A78BFA" />
-                  </linearGradient>
-                  <linearGradient id="book3Compact" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#0D9488" />
-                    <stop offset="100%" stopColor="#2DD4BF" />
-                  </linearGradient>
-                </defs>
+            {/* 3D Isometric SVG Illustration */}
+            <svg viewBox="0 0 240 180" className="w-full h-full drop-shadow-md">
+              <defs>
+                <linearGradient id="screenBgCompact" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#081426" />
+                  <stop offset="100%" stopColor="#04263A" />
+                </linearGradient>
+                <linearGradient id="capGradCompact" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#38BDF8" />
+                  <stop offset="100%" stopColor="#06B6D4" />
+                </linearGradient>
+                <linearGradient id="book1Compact" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#D97706" />
+                  <stop offset="100%" stopColor="#F59E0B" />
+                </linearGradient>
+                <linearGradient id="book2Compact" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#7C3AED" />
+                  <stop offset="100%" stopColor="#A78BFA" />
+                </linearGradient>
+                <linearGradient id="book3Compact" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#0D9488" />
+                  <stop offset="100%" stopColor="#2DD4BF" />
+                </linearGradient>
+              </defs>
 
-                {/* Stack of Books */}
-                <g transform="translate(10, 95)">
-                  <rect x="0" y="32" width="65" height="14" rx="3" fill="url(#book1Compact)" />
-                  <rect x="4" y="34" width="58" height="2" fill="#FEF3C7" opacity="0.6" />
-                  <rect x="5" y="16" width="60" height="14" rx="3" fill="url(#book2Compact)" />
-                  <rect x="8" y="18" width="54" height="2" fill="#EDE9FE" opacity="0.6" />
-                  <rect x="8" y="0" width="56" height="14" rx="3" fill="url(#book3Compact)" />
-                  <rect x="12" y="2" width="48" height="2" fill="#CCFBF1" opacity="0.6" />
-                </g>
+              {/* Stack of Books */}
+              <g transform="translate(10, 95)">
+                <rect x="0" y="32" width="65" height="14" rx="3" fill="url(#book1Compact)" />
+                <rect x="4" y="34" width="58" height="2" fill="#FEF3C7" opacity="0.6" />
+                <rect x="5" y="16" width="60" height="14" rx="3" fill="url(#book2Compact)" />
+                <rect x="8" y="18" width="54" height="2" fill="#EDE9FE" opacity="0.6" />
+                <rect x="8" y="0" width="56" height="14" rx="3" fill="url(#book3Compact)" />
+                <rect x="12" y="2" width="48" height="2" fill="#CCFBF1" opacity="0.6" />
+              </g>
 
-                {/* Pencil Cup */}
-                <g transform="translate(205, 110)">
-                  <rect x="0" y="14" width="20" height="28" rx="4" fill="#1E293B" stroke="#334155" strokeWidth="1" />
-                  <line x1="4" y1="2" x2="6" y2="14" stroke="#F59E0B" strokeWidth="2.5" strokeLinecap="round" />
-                  <line x1="10" y1="0" x2="10" y2="14" stroke="#06B6D4" strokeWidth="2.5" strokeLinecap="round" />
-                  <line x1="16" y1="3" x2="14" y2="14" stroke="#EC4899" strokeWidth="2.5" strokeLinecap="round" />
-                </g>
+              {/* Pencil Cup */}
+              <g transform="translate(205, 110)">
+                <rect x="0" y="14" width="20" height="28" rx="4" fill="#1E293B" stroke="#334155" strokeWidth="1" />
+                <line x1="4" y1="2" x2="6" y2="14" stroke="#F59E0B" strokeWidth="2.5" strokeLinecap="round" />
+                <line x1="10" y1="0" x2="10" y2="14" stroke="#06B6D4" strokeWidth="2.5" strokeLinecap="round" />
+                <line x1="16" y1="3" x2="14" y2="14" stroke="#EC4899" strokeWidth="2.5" strokeLinecap="round" />
+              </g>
 
-                {/* Laptop Base */}
-                <polygon points="65,138 205,138 185,154 45,154" fill="#334155" stroke="#475569" strokeWidth="1" />
-                <polygon points="70,140 200,140 182,152 52,152" fill="#1E293B" />
-                <polygon points="105,143 145,143 141,150 101,150" fill="#0F172A" />
+              {/* Laptop Base */}
+              <polygon points="65,138 205,138 185,154 45,154" fill="#334155" stroke="#475569" strokeWidth="1" />
+              <polygon points="70,140 200,140 182,152 52,152" fill="#1E293B" />
+              <polygon points="105,143 145,143 141,150 101,150" fill="#0F172A" />
 
-                {/* Laptop Screen */}
-                <polygon points="68,35 198,35 205,138 65,138" fill="#1E293B" stroke="#475569" strokeWidth="1.5" />
-                <polygon points="74,40 192,40 199,133 72,133" fill="url(#screenBgCompact)" />
+              {/* Laptop Screen */}
+              <polygon points="68,35 198,35 205,138 65,138" fill="#1E293B" stroke="#475569" strokeWidth="1.5" />
+              <polygon points="74,40 192,40 199,133 72,133" fill="url(#screenBgCompact)" />
 
-                {/* Glowing Graduation Cap on Screen */}
-                <ellipse cx="135" cy="85" rx="32" ry="24" fill="#06B6D4" opacity="0.25" />
-                <polygon points="135,62 165,74 135,86 105,74" fill="url(#capGradCompact)" filter="drop-shadow(0 0 5px #22D3EE)" />
-                <path d="M 115 79 Q 135 96 155 79 L 155 85 Q 135 102 115 85 Z" fill="#0284C7" />
-                <circle cx="135" cy="74" r="2.5" fill="#FEF08A" />
-                <path d="M 135 74 Q 158 78 160 88" fill="none" stroke="#FEF08A" strokeWidth="1.5" />
-                <circle cx="160" cy="89" r="1.5" fill="#FEF08A" />
-              </svg>
+              {/* Glowing Graduation Cap on Screen */}
+              <ellipse cx="135" cy="85" rx="32" ry="24" fill="#06B6D4" opacity="0.25" />
+              <polygon points="135,62 165,74 135,86 105,74" fill="url(#capGradCompact)" filter="drop-shadow(0 0 5px #22D3EE)" />
+              <path d="M 115 79 Q 135 96 155 79 L 155 85 Q 135 102 115 85 Z" fill="#0284C7" />
+              <circle cx="135" cy="74" r="2.5" fill="#FEF08A" />
+              <path d="M 135 74 Q 158 78 160 88" fill="none" stroke="#FEF08A" strokeWidth="1.5" />
+              <circle cx="160" cy="89" r="1.5" fill="#FEF08A" />
+            </svg>
+          </div>
+
+          {/* Title & Tagline */}
+          <div className="space-y-0.5">
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white leading-tight">
+              Study<span className="text-[#38BDF8]">Hub</span>
+            </h1>
+            <p className="text-[11px] sm:text-xs text-slate-300 font-medium tracking-wide">
+              Learn • Practice • Grow
+            </p>
+          </div>
+
+          {/* Badges Row (2 Courses • 10 Units | 85% Progress | 12 Achievements) */}
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 pt-1">
+            <div className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 rounded-full bg-[#10223D]/90 border border-[#1D365F] text-[10px] sm:text-xs font-semibold text-slate-200 shadow-2xs">
+              <BookOpen className="w-3 h-3 text-cyan-400" />
+              <span>2 Courses • 10 Units</span>
+            </div>
+
+            <div className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 rounded-full bg-[#10223D]/90 border border-[#1D365F] text-[10px] sm:text-xs font-semibold text-slate-200 shadow-2xs">
+              <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+              <span>85% Progress</span>
+            </div>
+
+            <div className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 rounded-full bg-[#10223D]/90 border border-[#1D365F] text-[10px] sm:text-xs font-semibold text-slate-200 shadow-2xs">
+              <span className="text-amber-400">★</span>
+              <span>12 Achievements</span>
             </div>
           </div>
 
-          {/* Center Content: Title, Subtitle & Compact Pills */}
-          <div className="flex-1 min-w-0 space-y-1 sm:space-y-1.5">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-2xl lg:text-3xl font-black tracking-tight text-white leading-tight">
-                Study<span className="text-[#38BDF8]">Hub</span>
-              </h1>
-              <span className="text-[10px] sm:text-xs text-slate-300 font-medium hidden xs:inline">
-                • Learn • Practice • Grow
-              </span>
-            </div>
-
-            <p className="text-[11px] sm:text-xs text-slate-300 font-medium xs:hidden">
-              Learn • Practice • Grow
+          {/* Quote */}
+          <div className="pt-1">
+            <p className="font-serif italic text-xs sm:text-sm text-slate-200 tracking-wide font-light leading-snug drop-shadow">
+              &ldquo;Dream it... Study it... <span className="font-bold text-amber-300">Achieve it...</span>&rdquo;
             </p>
-
-            {/* Badges: 2 Courses • 10 Units | 85% Progress | 12 Achievements */}
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-0.5">
-              <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-[#12233D]/90 border border-[#20375E] text-[10px] sm:text-xs font-semibold text-slate-200">
-                <BookOpen className="w-3 h-3 text-cyan-400" />
-                <span>2 Courses • 10 Units</span>
-              </div>
-
-              <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-[#12233D]/90 border border-[#20375E] text-[10px] sm:text-xs font-semibold text-slate-200">
-                <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                <span>85% Progress</span>
-              </div>
-
-              <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-[#12233D]/90 border border-[#20375E] text-[10px] sm:text-xs font-semibold text-slate-200">
-                <span className="text-amber-400">★</span>
-                <span>12 Achievements</span>
-              </div>
-            </div>
-
-            {/* Quote on Mobile & Desktop */}
-            <div className="pt-0.5">
-              <p className="font-serif italic text-[11px] sm:text-xs lg:text-sm text-slate-200 tracking-wide font-light leading-snug drop-shadow">
-                &ldquo;Dream it... Study it... <span className="font-bold text-amber-300">Achieve it...</span>&rdquo;
-              </p>
-            </div>
           </div>
 
         </div>
@@ -351,37 +342,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
             </div>
           </div>
 
-        </div>
-
-        {/* Featured Educational Quest: The Logic Kingdom */}
-        <div className="rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-[#044E39] via-[#065F46] to-[#0A3D2E] text-white border border-emerald-800/40 shadow-md flex flex-col md:flex-row items-center justify-between gap-5 relative overflow-hidden">
-          <div className="absolute right-0 top-0 w-72 h-72 bg-amber-400/10 rounded-full blur-3xl pointer-events-none" />
-          
-          <div className="flex items-center gap-4 relative z-10">
-            <div className="w-13 h-13 sm:w-16 sm:h-16 rounded-2xl bg-amber-400/20 text-amber-300 text-3xl flex items-center justify-center flex-shrink-0 shadow-md border border-amber-400/30">
-              👑
-            </div>
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-black uppercase tracking-wider">
-                <Sparkles className="w-3 h-3 text-amber-300" />
-                Featured Educational Quest
-              </div>
-              <h3 className="text-base sm:text-lg font-black text-white">
-                The Logic Kingdom – 6-Stage Program Design Game
-              </h3>
-              <p className="text-xs text-emerald-100/90 leading-relaxed max-w-xl">
-                Master Algorithms, Flowchart Symbols, Variable Swapping, Branching, and Execution Tracing through genuine interactive puzzle challenges.
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => onNavigate('logic-kingdom')}
-            className="w-full md:w-auto px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-navy-950 font-black text-xs shadow-lg transition-all flex items-center justify-center gap-2 flex-shrink-0 active:scale-95"
-          >
-            <span>Play Logic Kingdom</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
         </div>
       </section>
 

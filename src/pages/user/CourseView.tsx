@@ -86,17 +86,8 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
     { bg: 'bg-[#06B6D4]', text: 'text-white', ring: 'ring-cyan-400/40', bar: 'bg-[#06B6D4]' },      // Unit 5 Cyan
   ];
 
-  // Preset display percentages for demo harmony matching reference
-  const unitDemoPercentages: Record<string, number> = {
-    'c-unit-1': 100,
-    'c-unit-2': 75,
-    'c-unit-3': 50,
-    'c-unit-4': 25,
-    'c-unit-5': 0,
-  };
-
   const isSelectedUnitCompleted = selectedUnit 
-    ? (unitDemoPercentages[selectedUnit.id] === 100 || progress.completedUnitIds.includes(selectedUnit.id)) 
+    ? progress.completedUnitIds.includes(selectedUnit.id) 
     : false;
 
   // =========================================================================
@@ -108,7 +99,8 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
     const prevUnit = currentUnitIndex > 0 ? units[currentUnitIndex - 1] : null;
     const nextUnit = currentUnitIndex < units.length - 1 ? units[currentUnitIndex + 1] : null;
     const badgeStyle = unitBadgeColors[currentUnitIndex % unitBadgeColors.length];
-    const displayPercent = unitDemoPercentages[selectedUnit.id] !== undefined ? unitDemoPercentages[selectedUnit.id] : 0;
+    const compCount = selectedUnit.topics.filter(t => progress.completedTopicIds.includes(t.id)).length;
+    const displayPercent = selectedUnit.topics.length > 0 ? Math.round((compCount / selectedUnit.topics.length) * 100) : 0;
 
     return (
       <div className="max-w-[1520px] w-full max-w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 sm:space-y-6 overflow-x-hidden animate-in fade-in duration-200">
@@ -468,11 +460,11 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
                 <div className="w-14 sm:w-20 bg-[#0C1628] h-2 rounded-full overflow-hidden border border-[#1A2E4E]">
                   <div 
                     className="h-full bg-amber-400 rounded-full transition-all duration-500" 
-                    style={{ width: `${Math.max(progressPercent, 60)}%` }}
+                    style={{ width: `${progressPercent}%` }}
                   />
                 </div>
                 <span className="font-bold text-amber-300 font-mono">
-                  {Math.max(progressPercent, 60)}%
+                  {progressPercent}%
                 </span>
               </div>
             </div>
@@ -550,7 +542,7 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
             // Progress metric
             const completedTopicsCount = unit.topics.filter(t => progress.completedTopicIds.includes(t.id)).length;
             const dynamicPercent = Math.round((completedTopicsCount / Math.max(unit.topics.length, 1)) * 100);
-            const displayPercent = unitDemoPercentages[unit.id] !== undefined ? unitDemoPercentages[unit.id] : dynamicPercent;
+            const displayPercent = dynamicPercent;
             const isPassed = displayPercent === 100 || progress.completedUnitIds.includes(unit.id);
 
             return (
@@ -695,7 +687,7 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {units.map((unit, idx) => {
               const comp = unit.topics.filter(t => progress.completedTopicIds.includes(t.id)).length;
-              const pct = unitDemoPercentages[unit.id] !== undefined ? unitDemoPercentages[unit.id] : Math.round((comp / unit.topics.length) * 100);
+              const pct = unit.topics.length > 0 ? Math.round((comp / unit.topics.length) * 100) : 0;
               return (
                 <div key={unit.id} className="p-4 rounded-2xl bg-slate-50 dark:bg-navy-900 border border-slate-200 dark:border-navy-800 space-y-2">
                   <div className="flex items-center justify-between">
