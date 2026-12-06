@@ -128,7 +128,7 @@ export interface StudentProgress {
 export interface Bookmark {
   id: string;
   userId: string;
-  type: 'topic' | 'practical';
+  type: 'topic';
   itemId: string;
   itemTitle: string;
   courseId: CourseId;

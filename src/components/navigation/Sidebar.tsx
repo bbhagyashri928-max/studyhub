@@ -315,17 +315,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </span>
           </button>
 
-          {/* 6. Bookmarks */}
+          {/* 6. Notes */}
           <button
             onClick={() => handleItemClick('bookmarks')}
             className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-              currentRoute === 'bookmarks'
+              currentRoute === 'bookmarks' || currentRoute === 'notes-c' || currentRoute === 'notes-cpp'
                 ? 'bg-[#192E52] text-white font-bold'
                 : 'text-slate-300 hover:bg-[#13223B] hover:text-white'
             }`}
           >
             <Bookmark className="w-4 h-4 text-slate-400" />
-            <span>Bookmarks</span>
+            <span>Notes</span>
           </button>
 
           {/* 7. Profile */}

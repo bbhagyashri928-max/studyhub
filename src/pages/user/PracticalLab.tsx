@@ -6,8 +6,7 @@ import { CodeEditor } from '@/components/code-editor/CodeEditor';
 import { BackButton } from '@/components/common/BackButton';
 import { PracticalProgram, CourseId } from '@/types';
 import { 
-  Terminal, Search, CheckCircle2, Bookmark, 
-  HelpCircle
+  Terminal, Search, CheckCircle2, HelpCircle
 } from 'lucide-react';
 
 interface PracticalLabProps {
@@ -30,7 +29,7 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
   const directoryRef = useRef<HTMLDivElement>(null);
   const editorCardRef = useRef<HTMLDivElement>(null);
 
-  const { cProgress, cppProgress, togglePracticalCompletion, toggleBookmark, isBookmarked } = useProgress();
+  const { cProgress, cppProgress, togglePracticalCompletion } = useProgress();
 
   const allPracticals = db.getPracticals(courseFilter);
   const categories = ['All', ...Array.from(new Set(allPracticals.map(p => p.category)))];
@@ -81,7 +80,6 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
 
   const currentProgress = courseFilter === 'c' ? cProgress : cppProgress;
   const isCompleted = activeProgram ? currentProgress.completedPracticalIds.includes(activeProgram.id) : false;
-  const isBookmarkedCurrent = activeProgram ? isBookmarked(activeProgram.id) : false;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 animate-in fade-in duration-200">
@@ -252,25 +250,6 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {/* Bookmark Button */}
-                  <button
-                    onClick={() => toggleBookmark({
-                      type: 'practical',
-                      itemId: activeProgram.id,
-                      itemTitle: activeProgram.title,
-                      courseId: activeProgram.courseId,
-                      category: activeProgram.category
-                    })}
-                    className={`p-2 rounded-xl border transition-all ${
-                      isBookmarkedCurrent
-                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-500'
-                        : 'border-slate-200 dark:border-navy-700 text-slate-400 hover:text-navy-900 dark:hover:text-white'
-                    }`}
-                    title={isBookmarkedCurrent ? 'Remove Bookmark' : 'Bookmark this practical'}
-                  >
-                    <Bookmark className={`w-4 h-4 ${isBookmarkedCurrent ? 'fill-current' : ''}`} />
-                  </button>
-
                   {/* Mark as Completed Button */}
                   <button
                     onClick={() => togglePracticalCompletion(courseFilter, activeProgram.id)}

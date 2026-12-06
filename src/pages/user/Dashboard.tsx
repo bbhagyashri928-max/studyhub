@@ -41,7 +41,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           <button
             onClick={() => onNavigate('bookmarks')}
             className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-amber-50/90 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/40 hover:bg-amber-100/80 dark:hover:bg-amber-900/30 text-amber-900 dark:text-amber-200 flex flex-col items-center justify-center gap-1.5 shadow-2xs hover:shadow-soft transition-all duration-200 active:scale-95 group"
-            title="View Saved Notes & Bookmarks"
+            title="View C & C++ Notes"
           >
             <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-amber-500 text-navy-950 flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform flex-shrink-0">
               <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />

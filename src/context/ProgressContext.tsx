@@ -20,7 +20,7 @@ interface ProgressContextType {
   toggleTopicCompletion: (courseId: CourseId, topicId: string, unitId: string) => void;
   togglePracticalCompletion: (courseId: CourseId, practicalId: string) => void;
   recordLastVisited: (courseId: CourseId, unitId: string, topicId: string) => void;
-  toggleBookmark: (item: { type: 'topic' | 'practical'; itemId: string; itemTitle: string; courseId: CourseId; subtitle?: string; category?: string }) => boolean;
+  toggleBookmark: (item: { type: 'topic'; itemId: string; itemTitle: string; courseId: CourseId; subtitle?: string; category?: string }) => boolean;
   isBookmarked: (itemId: string) => boolean;
   submitQuizAttempt: (attempt: Omit<QuizAttempt, 'id' | 'userId' | 'completedAt'>) => void;
   getCProgressPercentage: () => number;
@@ -153,7 +153,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // Bookmark management
-  const toggleBookmark = (item: { type: 'topic' | 'practical'; itemId: string; itemTitle: string; courseId: CourseId; subtitle?: string; category?: string }): boolean => {
+  const toggleBookmark = (item: { type: 'topic'; itemId: string; itemTitle: string; courseId: CourseId; subtitle?: string; category?: string }): boolean => {
     if (!currentUser) return false;
     const added = db.toggleBookmark({
       userId: currentUser.id,

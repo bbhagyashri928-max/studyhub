@@ -14,6 +14,8 @@ export type AppPageId =
   | 'cpp-game'
   | 'progress'
   | 'bookmarks'
+  | 'notes-c'
+  | 'notes-cpp'
   | 'leaderboard'
   | 'profile'
   | 'settings'
@@ -88,6 +90,8 @@ const VALID_PAGES = new Set<AppPageId>([
   'cpp-game',
   'progress',
   'bookmarks',
+  'notes-c',
+  'notes-cpp',
   'leaderboard',
   'profile',
   'settings',
@@ -549,6 +553,11 @@ export const getParentLocation = (loc: AppLocation, isAdmin: boolean = false): A
       return normalizeLocation({ page: 'cpp-game', courseId: 'cpp', gameWorld: loc.gameWorld });
     }
     return normalizeLocation({ page: 'course-cpp', courseId: 'cpp', courseTab: 'units' });
+  }
+
+  // 6b. Notes Course pages -> Notes selection page
+  if (loc.page === 'notes-c' || loc.page === 'notes-cpp') {
+    return { page: 'bookmarks' };
   }
 
   // 7. Admin inner pages -> Admin Overview

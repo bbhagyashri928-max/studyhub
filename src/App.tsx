@@ -196,7 +196,11 @@ export const AppContent: React.FC = () => {
       case 'progress':
         return <Progress />;
       case 'bookmarks':
-        return <Bookmarks onNavigate={handleNavigate} />;
+        return <Bookmarks onNavigate={handleNavigate} selectedCourse={null} />;
+      case 'notes-c':
+        return <Bookmarks onNavigate={handleNavigate} selectedCourse="c" />;
+      case 'notes-cpp':
+        return <Bookmarks onNavigate={handleNavigate} selectedCourse="cpp" />;
       case 'profile':
         return <Profile />;
       case 'settings':

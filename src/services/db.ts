@@ -156,13 +156,14 @@ function saveToStorage<T>(key: string, data: T): void {
 export const db = {
   // Initialization
   init: () => {
-    const DB_VERSION = 'codeviva_clean_5_units_v16';
+    const DB_VERSION = 'codeviva_notes_c_cpp_clean_v18';
     if (localStorage.getItem('codeverse_curriculum_version') !== DB_VERSION) {
       saveToStorage(KEYS.UNITS, [...cUnits, ...cppUnits]);
       saveToStorage(KEYS.QUIZZES, [...cQuizzes, ...cppQuizzes]);
       saveToStorage(KEYS.COURSES, [cCourse, cppCourse]);
       saveToStorage(KEYS.PRACTICALS, [...cPracticals, ...cppPracticals]);
       saveToStorage(KEYS.STAGES, buildMasterStageSeed());
+      saveToStorage(KEYS.BOOKMARKS, []);
       localStorage.setItem('codeverse_curriculum_version', DB_VERSION);
     }
 
@@ -237,31 +238,9 @@ export const db = {
       ];
       saveToStorage(KEYS.PROGRESS, initialProgress);
     }
-    // Check bookmarks
+    // Check bookmarks (start clean with no pre-seeded content)
     if (!localStorage.getItem(KEYS.BOOKMARKS)) {
-      const initialBookmarks: Bookmark[] = [
-        {
-          id: 'bm-1',
-          userId: 'user-student-1',
-          type: 'topic',
-          itemId: 'c-u1-t1',
-          itemTitle: 'Introduction to C, History & Features',
-          courseId: 'c',
-          subtitle: 'Unit 1: Introduction to C Programming',
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'bm-2',
-          userId: 'user-student-1',
-          type: 'practical',
-          itemId: 'c-pr-8',
-          itemTitle: 'Prime Number Verification',
-          courseId: 'c',
-          category: 'Loops',
-          createdAt: new Date().toISOString()
-        }
-      ];
-      saveToStorage(KEYS.BOOKMARKS, initialBookmarks);
+      saveToStorage(KEYS.BOOKMARKS, []);
     }
   },
 
@@ -447,10 +426,12 @@ export const db = {
     saveToStorage(KEYS.PROGRESS, allProgress);
   },
 
-  // BOOKMARKS
+  // BOOKMARKS (Notes: only C and C++ topic notes)
   getBookmarks: (userId: string): Bookmark[] => {
     const bookmarks = loadFromStorage<Bookmark[]>(KEYS.BOOKMARKS, []);
-    return bookmarks.filter(b => b.userId === userId);
+    return bookmarks.filter(
+      b => b.userId === userId && (b.courseId === 'c' || b.courseId === 'cpp') && b.type === 'topic'
+    );
   },
   toggleBookmark: (bookmark: Omit<Bookmark, 'id' | 'createdAt'>): boolean => {
     const bookmarks = loadFromStorage<Bookmark[]>(KEYS.BOOKMARKS, []);
