@@ -12,7 +12,6 @@ import { NotFoundView } from '@/components/common/NotFoundView';
 
 // Pages
 import { Login } from '@/pages/auth/Login';
-import { Signup } from '@/pages/auth/Signup';
 import { Dashboard } from '@/pages/user/Dashboard';
 import { CourseView } from '@/pages/user/CourseView';
 import { PracticalLab } from '@/pages/user/PracticalLab';
@@ -36,35 +35,43 @@ import { AnalyticsReports } from '@/pages/admin/AnalyticsReports';
 import { StageManagement } from '@/pages/admin/StageManagement';
 
 export const AppContent: React.FC = () => {
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const { location, currentRoute, navigate, replaceLocation, goBack } = useNavigation();
 
-  const [authView, setAuthView] = useState<'login' | 'signup'>('login');
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
-  // Route guard: if non-admin lands on an admin-* URL, redirect cleanly to dashboard
+  // Route guard: students never access admin-* routes; admins start at admin-overview
   useEffect(() => {
-    if (isAuthenticated && !isAdmin && location.page.startsWith('admin-')) {
+    if (!isAuthenticated) return;
+    if (!isAdmin && location.page.startsWith('admin-')) {
       replaceLocation({ page: 'dashboard' });
+    } else if (isAdmin && location.page === 'dashboard') {
+      replaceLocation({ page: 'admin-overview' });
     }
   }, [isAuthenticated, isAdmin, location.page, replaceLocation]);
 
-  // If user is not logged in, render authentication screens
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-ivory-200 dark:bg-navy-950 flex flex-col items-center justify-center p-6">
+        <div className="w-12 h-12 rounded-2xl bg-emerald-700/10 border border-emerald-600/30 flex items-center justify-center mb-3 animate-pulse">
+          <div className="w-5 h-5 rounded-full border-2 border-emerald-700 border-t-transparent animate-spin" />
+        </div>
+        <p className="text-xs font-bold uppercase tracking-widest text-emerald-800 dark:text-teal-400">
+          Verifying Session...
+        </p>
+      </div>
+    );
+  }
+
+  // If user is not logged in, render Login page only (no public registration)
   if (!isAuthenticated) {
-    if (authView === 'signup') {
-      return (
-        <Signup
-          onNavigateToLogin={() => setAuthView('login')}
-          onSignupSuccess={() => replaceLocation({ page: 'dashboard' })}
-        />
-      );
-    }
     return (
       <Login
-        onNavigateToSignup={() => setAuthView('signup')}
-        onLoginSuccess={() => {
-          if (location.page === 'dashboard' && isAdmin) {
+        onLoginSuccess={(user) => {
+          if (user.role === 'ADMIN') {
             replaceLocation({ page: 'admin-overview' });
+          } else {
+            replaceLocation({ page: 'dashboard' });
           }
         }}
       />

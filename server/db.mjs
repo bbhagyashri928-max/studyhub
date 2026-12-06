@@ -1,0 +1,178 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { hashCredential } from './auth.mjs';
+
+let dbInstance = null;
+
+export function getDataDir() {
+  return path.resolve(process.cwd(), 'data');
+}
+
+export function getDatabase() {
+  if (dbInstance) return dbInstance;
+
+  const dataDir = getDataDir();
+  fs.mkdirSync(dataDir, { recursive: true });
+  const dbPath = path.join(dataDir, 'codeviva.sqlite');
+
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS admin_accounts (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      full_name TEXT NOT NULL,
+      credential_hash TEXT NOT NULL,
+      credential_salt TEXT NOT NULL,
+      avatar_url TEXT,
+      bio TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS students (
+      id TEXT PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      roll_number TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'INACTIVE')),
+      credential_hash TEXT NOT NULL,
+      credential_salt TEXT NOT NULL,
+      has_private_password INTEGER NOT NULL DEFAULT 0,
+      reset_token_hash TEXT,
+      reset_token_expires_at TEXT,
+      avatar_url TEXT,
+      bio TEXT,
+      streak_days INTEGER NOT NULL DEFAULT 1,
+      last_active_date TEXT NOT NULL,
+      enrolled_courses TEXT NOT NULL DEFAULT '["c","cpp"]',
+      created_by_admin_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('STUDENT', 'ADMIN')),
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS student_progress (
+      user_id TEXT NOT NULL,
+      course_id TEXT NOT NULL CHECK(course_id IN ('c', 'cpp')),
+      completed_topic_ids TEXT NOT NULL DEFAULT '[]',
+      completed_unit_ids TEXT NOT NULL DEFAULT '[]',
+      completed_practical_ids TEXT NOT NULL DEFAULT '[]',
+      last_visited_topic_id TEXT,
+      last_visited_unit_id TEXT,
+      last_visited_course_id TEXT,
+      streak_days INTEGER NOT NULL DEFAULT 1,
+      last_active_date TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, course_id),
+      FOREIGN KEY (user_id) REFERENCES students(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS quiz_attempts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      quiz_id TEXT NOT NULL,
+      unit_id TEXT NOT NULL,
+      course_id TEXT NOT NULL CHECK(course_id IN ('c', 'cpp')),
+      score INTEGER NOT NULL,
+      total_questions INTEGER NOT NULL,
+      passed INTEGER NOT NULL,
+      completed_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES students(id) ON DELETE CASCADE
+    );
+  `);
+
+  seedDefaultAdmin(db);
+  purgeExpiredSessions(db);
+
+  dbInstance = db;
+  return dbInstance;
+}
+
+function seedDefaultAdmin(db) {
+  const adminEmail = (process.env.CODEVIVA_ADMIN_EMAIL || 'admin2026@gmail.com').trim().toLowerCase();
+  const adminCode = process.env.CODEVIVA_ADMIN_CODE || '2026';
+
+  const existing = db.prepare('SELECT id FROM admin_accounts WHERE email = ?').get(adminEmail);
+  if (!existing) {
+    const { hash, salt } = hashCredential(adminCode);
+    db.prepare(`
+      INSERT INTO admin_accounts (id, email, full_name, credential_hash, credential_salt, avatar_url, bio, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'admin-primary-2026',
+      adminEmail,
+      'CodeViva Administrator',
+      hash,
+      salt,
+      '',
+      'System Administrator for CodeViva C & C++ Academy.',
+      new Date().toISOString()
+    );
+  }
+}
+
+export function purgeExpiredSessions(db) {
+  try {
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(new Date().toISOString());
+  } catch {
+    // ignore cleanup failures
+  }
+}
+
+export function sanitizeAdmin(row) {
+  if (!row) return null;
+  const today = new Date().toISOString().split('T')[0];
+  return {
+    id: row.id,
+    email: row.email,
+    fullName: row.full_name,
+    role: 'ADMIN',
+    avatarUrl: row.avatar_url || '',
+    bio: row.bio || 'System Administrator',
+    status: 'ACTIVE',
+    streakDays: 1,
+    lastActiveDate: today,
+    enrolledCourses: ['c', 'cpp'],
+    hasPrivatePassword: true,
+    createdAt: row.created_at,
+  };
+}
+
+export function sanitizeStudent(row) {
+  if (!row) return null;
+  let enrolledCourses = ['c', 'cpp'];
+  try {
+    const parsed = JSON.parse(row.enrolled_courses || '["c","cpp"]');
+    if (Array.isArray(parsed)) enrolledCourses = parsed;
+  } catch {
+    enrolledCourses = ['c', 'cpp'];
+  }
+
+  return {
+    id: row.id,
+    email: row.email,
+    fullName: row.full_name,
+    studentId: row.roll_number,
+    rollNumber: row.roll_number,
+    role: 'STUDENT',
+    avatarUrl: row.avatar_url || '',
+    bio: row.bio || '',
+    status: row.status,
+    streakDays: row.streak_days || 1,
+    lastActiveDate: row.last_active_date,
+    enrolledCourses,
+    hasPrivatePassword: Boolean(row.has_private_password),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}

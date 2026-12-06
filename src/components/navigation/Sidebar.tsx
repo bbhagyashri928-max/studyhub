@@ -3,8 +3,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useNavigation } from '@/context/NavigationContext';
 import { 
   Home, BarChart3, Bookmark, 
-  User, Settings, LogOut, ChevronDown, ChevronRight, 
-  Rocket, Code, Terminal, Sparkles, Gamepad2, Trophy
+  User, Settings, LogOut, ChevronDown, 
+  Terminal, Gamepad2, Trophy, Users, ShieldCheck, Layers, Award, Megaphone, BookOpen
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -21,7 +21,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpenMobile,
   onCloseMobile,
 }) => {
-  const { isAdmin, logout, switchDemoAccount } = useAuth();
+  const { currentUser, isAdmin, logout } = useAuth();
   const { location } = useNavigation();
   const [isCDropdownOpen, setIsCDropdownOpen] = useState(true);
   const [isCppDropdownOpen, setIsCppDropdownOpen] = useState(false);
@@ -86,23 +86,51 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
 
-        {/* Quick Demo Switcher Strip */}
+        {/* Authenticated Role Badge Strip */}
         <div className="px-6 py-2 bg-[#08101E] border-b border-[#15233C] flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <span className={`w-2 h-2 rounded-full ${isAdmin ? 'bg-coral-400' : 'bg-teal-400'} animate-pulse`} />
-            <span className="text-[10px] font-semibold text-slate-400">
-              {isAdmin ? 'ADMIN' : 'STUDENT'}
+            <span className={`w-2 h-2 rounded-full ${isAdmin ? 'bg-amber-400' : 'bg-emerald-400'} animate-pulse`} />
+            <span className="text-[10px] font-bold tracking-wider text-slate-300">
+              {isAdmin ? 'ADMIN CONSOLE' : 'STUDENT PORTAL'}
             </span>
           </div>
-          <button
-            onClick={() => switchDemoAccount(isAdmin ? 'STUDENT' : 'ADMIN')}
-            className="text-[10px] text-teal-400 hover:text-teal-300 font-mono"
-          >
-            Switch to {isAdmin ? 'Student' : 'Admin'}
-          </button>
+          <span className="text-[10px] text-slate-400 font-mono truncate max-w-[100px]">
+            {isAdmin ? 'VERIFIED' : currentUser?.rollNumber || currentUser?.studentId || ''}
+          </span>
         </div>
 
         {/* Main Navigation List */}
+        {isAdmin ? (
+          <div className="flex-1 py-4 px-3 space-y-1.5 overflow-y-auto">
+            {[
+              { id: 'admin-overview', label: 'Admin Dashboard', icon: ShieldCheck },
+              { id: 'admin-students', label: 'Student Accounts', icon: Users },
+              { id: 'admin-courses', label: 'Courses & Units', icon: BookOpen },
+              { id: 'admin-stages', label: 'Learning Stages', icon: Layers },
+              { id: 'admin-practicals', label: 'Practical Labs', icon: Terminal },
+              { id: 'admin-quizzes', label: 'Unit Quizzes', icon: Award },
+              { id: 'admin-announcements', label: 'Announcements', icon: Megaphone },
+              { id: 'settings', label: 'Account Settings', icon: Settings },
+            ].map((item) => {
+              const Icon = item.icon;
+              const isActive = currentRoute === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => handleItemClick(item.id)}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                    isActive
+                      ? 'bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30'
+                      : 'text-slate-300 hover:bg-[#13223B] hover:text-white'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 ${isActive ? 'text-emerald-400' : 'text-slate-400'}`} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
         <div className="flex-1 py-4 px-3 space-y-1.5 overflow-y-auto">
           
           {/* 1. Dashboard (Matches Golden highlight in Reference Mockup) */}
@@ -354,6 +382,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span>Settings</span>
           </button>
         </div>
+        )}
 
         {/* Bottom Rocket Card (Exact Match to Reference Screenshot) */}
         <div className="p-3 mx-3 mb-2 rounded-2xl bg-gradient-to-br from-[#121E36] to-[#0A1325] border border-[#21355A]/60 relative overflow-hidden shadow-soft">

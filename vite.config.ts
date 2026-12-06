@@ -93,9 +93,47 @@ function localNotesPlugin(): Plugin {
   };
 }
 
+function backendApiPlugin(): Plugin {
+  let apiHandlerPromise: Promise<(req: any, res: any) => Promise<boolean>> | null = null;
+  const getHandler = () => {
+    if (!apiHandlerPromise) {
+      apiHandlerPromise = import('./server/app.mjs').then((mod) => mod.createApiHandler());
+    }
+    return apiHandlerPromise;
+  };
+
+  const attachMiddleware = (middlewares: any) => {
+    middlewares.use(async (req: any, res: any, next: any) => {
+      if (!req.url || !req.url.startsWith('/api/')) {
+        return next();
+      }
+      try {
+        const handler = await getHandler();
+        const handled = await handler(req, res);
+        if (!handled) return next();
+      } catch (err) {
+        console.error('[Vite API Middleware Error]', err);
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ message: 'Backend API unavailable.' }));
+      }
+    });
+  };
+
+  return {
+    name: 'codeviva-sqlite-api-plugin',
+    configureServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), localNotesPlugin()],
+  plugins: [react(), localNotesPlugin(), backendApiPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -105,7 +143,7 @@ export default defineConfig({
     port: 3000,
     host: true,
     watch: {
-      ignored: ['**/notes/**', '**/*.apk'],
+      ignored: ['**/notes/**', '**/data/**', '**/*.apk'],
     },
   },
 });

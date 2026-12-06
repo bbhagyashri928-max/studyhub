@@ -6,6 +6,7 @@ export interface UserProfile {
   email: string;
   fullName: string;
   studentId?: string;
+  rollNumber?: string;
   role: UserRole;
   avatarUrl?: string;
   bio?: string;
@@ -13,7 +14,9 @@ export interface UserProfile {
   streakDays: number;
   lastActiveDate: string;
   enrolledCourses: CourseId[];
+  hasPrivatePassword?: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Course {

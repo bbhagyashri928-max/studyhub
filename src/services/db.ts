@@ -27,106 +27,35 @@ const KEYS = {
   STAGE_SETTINGS: `${STORAGE_PREFIX}stage_settings`,
 };
 
-// Initial Seed Users
-export const SEED_USERS: (UserProfile & { passwordHash: string })[] = [
-  {
-    id: 'user-student-1',
-    email: 'bhagyashri.bhise@codeviva.edu',
-    fullName: 'Bhagyashri Bhise',
-    studentId: 'CV-2024-8841',
-    role: 'STUDENT',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    bio: 'Aspiring systems engineer and competitive programmer learning C, C++, and CS Systems fundamentals.',
-    status: 'ACTIVE',
-    streakDays: 7,
-    lastActiveDate: new Date().toISOString().split('T')[0],
-    enrolledCourses: ['c', 'cpp'],
-    createdAt: '2024-09-01T08:00:00Z',
-    passwordHash: 'student123'
-  },
-  {
-    id: 'user-student-2',
-    email: 'sophia.patel@codeviva.edu',
-    fullName: 'Sophia Patel',
-    studentId: 'CV-2024-9122',
-    role: 'STUDENT',
-    avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-    bio: 'Software engineering undergraduate focusing on data structures, algorithms, and systems tooling.',
-    status: 'ACTIVE',
-    streakDays: 7,
-    lastActiveDate: new Date().toISOString().split('T')[0],
-    enrolledCourses: ['c', 'cpp'],
-    createdAt: '2024-09-05T10:15:00Z',
-    passwordHash: 'student123'
-  },
-  {
-    id: 'user-admin-1',
-    email: 'admin@codeviva.edu',
-    fullName: 'Prof. Elena Vance',
-    studentId: 'FACULTY-001',
-    role: 'ADMIN',
-    avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-    bio: 'Senior Director of Computer Science Curriculum at CodeViva Academy.',
-    status: 'ACTIVE',
-    streakDays: 14,
-    lastActiveDate: new Date().toISOString().split('T')[0],
-    enrolledCourses: ['c', 'cpp'],
-    createdAt: '2024-08-01T00:00:00Z',
-    passwordHash: 'admin123'
-  }
-];
+// Initial Seed Data (No dummy student accounts or hardcoded credentials)
+export const SEED_USERS: (UserProfile & { passwordHash?: string })[] = [];
 
 // Initial Seed Announcements
 export const SEED_ANNOUNCEMENTS: Announcement[] = [
   {
     id: 'ann-1',
-    title: 'Welcome to CodeViva Academy Fall Semester',
-    content: 'All C and C++ curriculum modules, interactive practical labs, and unit certification quizzes are now live.',
+    title: 'Welcome to CodeViva Academy',
+    content: 'All C and C++ curriculum modules, interactive practical labs, and unit certification quizzes are live.',
     category: 'academic',
-    author: 'Prof. Elena Vance',
+    author: 'CodeViva Administration',
     targetCourse: 'all',
     isImportant: true,
-    createdAt: '2024-11-20T09:00:00Z'
+    createdAt: '2026-01-10T09:00:00Z'
   },
   {
     id: 'ann-3',
     title: 'C Practical Lab: Unit 4 Pointers & Memory Safety',
-    content: 'Review the newly added line-by-line pointer dereferencing walkthroughs before tackling the Practical Lab exercises.',
+    content: 'Review the line-by-line pointer dereferencing walkthroughs before tackling the Practical Lab exercises.',
     category: 'tip',
     author: 'Department of Systems Software',
     targetCourse: 'c',
     isImportant: false,
-    createdAt: '2024-11-24T14:30:00Z'
+    createdAt: '2026-01-15T14:30:00Z'
   }
 ];
 
-// Initial Seed Activity Logs
-export const SEED_ACTIVITIES: ActivityLog[] = [
-  {
-    id: 'act-1',
-    userId: 'user-student-1',
-    userName: 'Alex Morgan',
-    action: 'Completed Topic',
-    details: 'Completed C Unit 1: Introduction to C, History & Features',
-    timestamp: new Date(Date.now() - 3600000 * 5).toISOString()
-  },
-  {
-    id: 'act-2',
-    userId: 'user-student-1',
-    userName: 'Alex Morgan',
-    action: 'Passed Unit Quiz',
-    details: 'Scored 100% on C Unit 1 Mastery Quiz',
-    timestamp: new Date(Date.now() - 3600000 * 3).toISOString()
-  },
-  {
-    id: 'act-3',
-    userId: 'user-student-2',
-    userName: 'Sophia Patel',
-    action: 'Practical Lab Run',
-    details: 'Completed Systems Lab: Singly Linked List Insertion',
-    timestamp: new Date(Date.now() - 3600000 * 1).toISOString()
-  }
-];
+// Initial Seed Activity Logs (starts clean)
+export const SEED_ACTIVITIES: ActivityLog[] = [];
 
 // Helper to safely load or initialize storage
 function loadFromStorage<T>(key: string, fallback: T): T {
@@ -156,7 +85,7 @@ function saveToStorage<T>(key: string, data: T): void {
 export const db = {
   // Initialization
   init: () => {
-    const DB_VERSION = 'codeviva_notes_c_cpp_clean_v18';
+    const DB_VERSION = 'codeviva_admin_auth_clean_v19';
     if (localStorage.getItem('codeverse_curriculum_version') !== DB_VERSION) {
       saveToStorage(KEYS.UNITS, [...cUnits, ...cppUnits]);
       saveToStorage(KEYS.QUIZZES, [...cQuizzes, ...cppQuizzes]);
@@ -164,6 +93,11 @@ export const db = {
       saveToStorage(KEYS.PRACTICALS, [...cPracticals, ...cppPracticals]);
       saveToStorage(KEYS.STAGES, buildMasterStageSeed());
       saveToStorage(KEYS.BOOKMARKS, []);
+      saveToStorage(KEYS.USERS, []);
+      saveToStorage(KEYS.ACTIVITY_LOGS, []);
+      saveToStorage(KEYS.ANNOUNCEMENTS, SEED_ANNOUNCEMENTS);
+      localStorage.removeItem(KEYS.CURRENT_USER);
+      localStorage.removeItem('codeverse_current_user_id');
       localStorage.setItem('codeverse_curriculum_version', DB_VERSION);
     }
 
@@ -210,33 +144,7 @@ export const db = {
     }
     // Check progress
     if (!localStorage.getItem(KEYS.PROGRESS)) {
-      const initialProgress: StudentProgress[] = [
-        {
-          userId: 'user-student-1',
-          courseId: 'c',
-          completedTopicIds: ['c-u1-t1', 'c-u1-t2'],
-          completedUnitIds: [],
-          completedPracticalIds: ['c-pr-1', 'c-pr-2'],
-          lastVisitedTopicId: 'c-u1-t3',
-          lastVisitedUnitId: 'c-unit-1',
-          lastVisitedCourseId: 'c',
-          streakDays: 4,
-          lastActiveDate: new Date().toISOString().split('T')[0]
-        },
-        {
-          userId: 'user-student-1',
-          courseId: 'cpp',
-          completedTopicIds: ['cpp-u1-t1'],
-          completedUnitIds: [],
-          completedPracticalIds: ['cpp-pr-1'],
-          lastVisitedTopicId: 'cpp-u1-t2',
-          lastVisitedUnitId: 'cpp-unit-1',
-          lastVisitedCourseId: 'cpp',
-          streakDays: 4,
-          lastActiveDate: new Date().toISOString().split('T')[0]
-        }
-      ];
-      saveToStorage(KEYS.PROGRESS, initialProgress);
+      saveToStorage(KEYS.PROGRESS, []);
     }
     // Check bookmarks (start clean with no pre-seeded content)
     if (!localStorage.getItem(KEYS.BOOKMARKS)) {

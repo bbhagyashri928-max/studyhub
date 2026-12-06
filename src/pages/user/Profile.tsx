@@ -9,7 +9,6 @@ export const Profile: React.FC = () => {
   const { cProgress, cppProgress } = useProgress();
 
   const [fullName, setFullName] = useState(currentUser?.fullName || '');
-  const [studentId, setStudentId] = useState(currentUser?.studentId || '');
   const [bio, setBio] = useState(currentUser?.bio || '');
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -18,7 +17,6 @@ export const Profile: React.FC = () => {
     e.preventDefault();
     const success = await updateProfile({
       fullName,
-      studentId,
       bio,
       avatarUrl,
     });
@@ -75,7 +73,7 @@ export const Profile: React.FC = () => {
                 {currentUser?.role}
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">{currentUser?.email} • ID: {studentId || 'Not assigned'}</p>
+            <p className="text-xs text-slate-400 mt-0.5">{currentUser?.email} • Roll No: {currentUser?.rollNumber || currentUser?.studentId || 'Not assigned'}</p>
             
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 mt-3 text-xs">
               <span className="flex items-center gap-1.5 font-bold text-coral-600">
@@ -134,16 +132,15 @@ export const Profile: React.FC = () => {
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                Student ID / Roll Number
+                Assigned Roll Number
               </label>
               <div className="relative">
                 <Hash className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="text"
-                  value={studentId}
-                  onChange={e => setStudentId(e.target.value)}
-                  placeholder="e.g. CV-2024-8841"
-                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 text-navy-900 dark:text-white outline-none focus:border-teal-500"
+                  disabled
+                  value={currentUser?.rollNumber || currentUser?.studentId || 'Assigned by Admin'}
+                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl bg-slate-100 dark:bg-navy-950/40 border border-slate-200 dark:border-navy-800 text-slate-500 dark:text-slate-400 cursor-not-allowed outline-none font-mono"
                 />
               </div>
             </div>

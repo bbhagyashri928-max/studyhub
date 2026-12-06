@@ -14,6 +14,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentRoute, onNavigate }
   const { isAdmin } = useAuth();
   const { location, lastCourseId } = useNavigation();
 
+  if (isAdmin) return null;
+
   // Helper to determine if an option is active
   const isLeaderboardActive = currentRoute === 'leaderboard';
   const isCourseActive = 

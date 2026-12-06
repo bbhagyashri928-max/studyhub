@@ -14,7 +14,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ onToggleMobileNav, onNavigate }) => {
-  const { currentUser, isAdmin, logout, switchDemoAccount } = useAuth();
+  const { currentUser, isAdmin, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -54,14 +54,16 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileNav, onNavigate })
         {/* Right: Actions, Streaks, Notifications & Profile */}
         <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
           
-          {/* Daily Streak Indicator */}
-          <div
-            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-700 dark:text-amber-400"
-            title={`${currentUser?.streakDays || 7} day learning streak! Study daily to keep the fire going.`}
-          >
-            <Flame className="w-3.5 h-3.5 fill-current text-amber-500 animate-bounce" />
-            <span className="font-bold text-xs">{currentUser?.streakDays || 7}d</span>
-          </div>
+          {/* Daily Streak Indicator (Students only) */}
+          {!isAdmin && (
+            <div
+              className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-700 dark:text-amber-400"
+              title={`${currentUser?.streakDays || 1} day learning streak! Study daily to keep the fire going.`}
+            >
+              <Flame className="w-3.5 h-3.5 fill-current text-amber-500 animate-bounce" />
+              <span className="font-bold text-xs">{currentUser?.streakDays || 1}d</span>
+            </div>
+          )}
 
           {/* Theme Toggle */}
           <button
@@ -117,10 +119,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileNav, onNavigate })
               />
               <div className="text-left hidden sm:block">
                 <p className="text-xs font-bold text-navy-900 dark:text-white leading-tight">
-                  {currentUser?.fullName || 'Bhagyashri Bhise'}
+                  {currentUser?.fullName || (isAdmin ? 'Administrator' : 'Student')}
                 </p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium leading-none">
-                  {isAdmin ? 'Instructor' : 'Student'}
+                  {isAdmin ? 'Administrator' : currentUser?.rollNumber || currentUser?.studentId || 'Student'}
                 </p>
               </div>
               <svg className="w-3.5 h-3.5 text-slate-400 hidden sm:block ml-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -140,16 +142,18 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileNav, onNavigate })
                   </span>
                 </div>
 
-                <button
-                  onClick={() => {
-                    onNavigate('profile');
-                    setIsProfileMenuOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors"
-                >
-                  <User className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Student Profile</span>
-                </button>
+                {!isAdmin && (
+                  <button
+                    onClick={() => {
+                      onNavigate('profile');
+                      setIsProfileMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors"
+                  >
+                    <User className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Student Profile</span>
+                  </button>
+                )}
 
                 <button
                   onClick={() => {
@@ -163,16 +167,6 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileNav, onNavigate })
                 </button>
 
                 <div className="border-t border-navy-100 dark:border-navy-800 my-1 pt-1">
-                  <button
-                    onClick={() => {
-                      switchDemoAccount(isAdmin ? 'STUDENT' : 'ADMIN');
-                      setIsProfileMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors font-medium"
-                  >
-                    <Shield className="w-3.5 h-3.5" />
-                    <span>Switch to {isAdmin ? 'Student' : 'Admin'}</span>
-                  </button>
                   <button
                     onClick={() => {
                       logout();

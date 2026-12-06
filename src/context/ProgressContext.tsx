@@ -49,13 +49,46 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setQuizAttempts(db.getQuizAttempts(currentUser.id));
   }, [currentUser]);
 
-  // Sync on user change or external DB change
+  // Sync student progress from backend SQLite on login/refresh
   useEffect(() => {
     refreshData();
+    if (currentUser && currentUser.role === 'STUDENT') {
+      fetch('/api/student/progress', { credentials: 'include' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data) return;
+          if (Array.isArray(data.progress)) {
+            data.progress.forEach((p: StudentProgress) => {
+              db.updateProgress(p);
+            });
+          }
+          if (Array.isArray(data.quizAttempts)) {
+            data.quizAttempts.forEach((qa: QuizAttempt) => {
+              const existing = db.getQuizAttempts(currentUser.id).some((x) => x.id === qa.id);
+              if (!existing) db.saveQuizAttempt(qa);
+            });
+          }
+        })
+        .catch(() => {
+          // fallback to cached local progress if offline
+        });
+    }
     const handleDbChange = () => refreshData();
     window.addEventListener('codeverse_db_change', handleDbChange);
     return () => window.removeEventListener('codeverse_db_change', handleDbChange);
-  }, [refreshData]);
+  }, [currentUser, refreshData]);
+
+  const syncProgressToServer = (courseId: CourseId, prog: StudentProgress) => {
+    if (!currentUser || currentUser.role !== 'STUDENT') return;
+    fetch(`/api/student/progress/${courseId}`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(prog),
+    }).catch(() => {
+      // keep silent if offline
+    });
+  };
 
   const getProgressState = (courseId: CourseId) => {
     if (courseId === 'cpp') return cppProgress;
@@ -101,6 +134,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     db.updateProgress(updatedProgress);
     setProgressState(courseId, updatedProgress);
+    syncProgressToServer(courseId, updatedProgress);
 
     db.logActivity(
       currentUser.id,
@@ -128,6 +162,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     db.updateProgress(updatedProgress);
     setProgressState(courseId, updatedProgress);
+    syncProgressToServer(courseId, updatedProgress);
 
     db.logActivity(
       currentUser.id,
@@ -150,6 +185,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     db.updateProgress(updatedProgress);
     setProgressState(courseId, updatedProgress);
+    syncProgressToServer(courseId, updatedProgress);
   };
 
   // Bookmark management
@@ -179,6 +215,15 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     db.saveQuizAttempt(fullAttempt);
     setQuizAttempts(db.getQuizAttempts(currentUser.id));
 
+    if (currentUser.role === 'STUDENT') {
+      fetch('/api/student/quiz-attempt', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(fullAttempt),
+      }).catch(() => {});
+    }
+
     // If passed, mark unit as completed if all topics also done
     if (fullAttempt.passed) {
       const current = getProgressState(attempt.courseId);
@@ -189,6 +234,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         };
         db.updateProgress(updatedProgress);
         setProgressState(attempt.courseId, updatedProgress);
+        syncProgressToServer(attempt.courseId, updatedProgress);
       }
     }
 
