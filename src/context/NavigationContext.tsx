@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useId } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { CourseId } from '@/types';
 import { db } from '@/services/db';
 import { useAuth } from './AuthContext';
@@ -60,6 +62,13 @@ interface NavigateOptions {
   preserveScroll?: boolean;
 }
 
+interface BackInterceptorEntry {
+  id: string;
+  handler: () => void;
+}
+
+export type AuthViewType = 'login' | 'signup';
+
 interface NavigationContextType {
   location: AppLocation;
   currentRoute: string;
@@ -68,6 +77,14 @@ interface NavigationContextType {
   canGoForward: boolean;
   historyLength: number;
   historyIndex: number;
+  authView: AuthViewType;
+  setAuthView: (view: AuthViewType) => void;
+  showExitConfirm: boolean;
+  openExitConfirm: () => void;
+  confirmExitApp: () => void;
+  cancelExitApp: () => void;
+  resetNavigation: (targetPage?: AppPageId) => void;
+  registerBackInterceptor: (id: string, handler: () => void) => () => void;
   navigate: (target: string | AppLocation, options?: NavigateOptions) => void;
   replaceLocation: (target: string | AppLocation, options?: { preserveScroll?: boolean }) => void;
   goBack: (fallbackParent?: AppLocation) => void;
@@ -569,14 +586,34 @@ export const getParentLocation = (loc: AppLocation, isAdmin: boolean = false): A
   return { page: isAdmin ? 'admin-overview' : 'dashboard' };
 };
 
+const isAtRootHome = (loc: AppLocation, isAdmin: boolean): boolean => {
+  const homePage: AppPageId = isAdmin ? 'admin-overview' : 'dashboard';
+  return loc.page === homePage && !loc.stageId && !loc.quizOpen;
+};
+
 const NavigationContext = createContext<NavigationContextType | undefined>(undefined);
 
 export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAdmin } = useAuth();
+  const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const initialParsed = useRef<AppLocation | null>(null);
   if (initialParsed.current === null) {
     initialParsed.current = parseBrowserUrlToLocation();
   }
+
+  const [authView, setAuthViewState] = useState<'login' | 'signup'>('login');
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+
+  const authViewRef = useRef(authView);
+  authViewRef.current = authView;
+  const showExitConfirmRef = useRef(showExitConfirm);
+  showExitConfirmRef.current = showExitConfirm;
+  const isAuthenticatedRef = useRef(isAuthenticated);
+  isAuthenticatedRef.current = isAuthenticated;
+  const isAdminRef = useRef(isAdmin);
+  isAdminRef.current = isAdmin;
+
+  const backInterceptorsRef = useRef<BackInterceptorEntry[]>([]);
+  const pendingScrollRestoreRef = useRef<number | null>(null);
 
   // Initialize history stack: check if browser history already has our state (i.e., page refresh)
   const [historyState, setHistoryState] = useState<{
@@ -713,40 +750,186 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const state = event.state;
       const curr = historyRef.current;
 
+      // Close open exit confirm dialog on popstate if any
+      if (showExitConfirmRef.current) {
+        setShowExitConfirm(false);
+      }
+
+      // Handle unauthenticated Login / Signup history transitions
+      if (!isAuthenticatedRef.current) {
+        if (state && state.__codeviva && (state.authView === 'login' || state.authView === 'signup')) {
+          setAuthViewState(state.authView);
+        } else {
+          setAuthViewState('login');
+        }
+        return;
+      }
+
       if (state && state.__codeviva && typeof state.navIndex === 'number') {
         const targetIndex = state.navIndex;
-        let nextStack = [...curr.stack];
+        const nextStack = [...curr.stack];
         let targetScroll = 0;
 
         if (targetIndex >= 0 && targetIndex < nextStack.length) {
-          // If browser state location differs (rare), trust state.location
           if (state.location && !areLocationsEqual(nextStack[targetIndex].location, state.location)) {
             nextStack[targetIndex] = { ...nextStack[targetIndex], location: state.location };
           }
           targetScroll = nextStack[targetIndex].scrollY || 0;
+          pendingScrollRestoreRef.current = targetScroll;
           setHistoryState({ stack: nextStack, index: targetIndex });
         } else if (state.location) {
           const parsedLoc = normalizeLocation(state.location);
+          pendingScrollRestoreRef.current = 0;
           setHistoryState({ stack: [{ location: parsedLoc, scrollY: 0 }], index: 0 });
         }
-
-        requestAnimationFrame(() => {
-          setTimeout(() => {
-            window.scrollTo({ top: targetScroll, behavior: 'auto' });
-          }, 15);
-        });
       } else {
         // External or non-stamped URL change
         const parsedLoc = parseBrowserUrlToLocation();
+        pendingScrollRestoreRef.current = 0;
         setHistoryState({ stack: [{ location: parsedLoc, scrollY: 0 }], index: 0 });
-        requestAnimationFrame(() => {
-          window.scrollTo({ top: 0, behavior: 'auto' });
-        });
       }
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Apply restored scroll position AFTER React commits the restored screen
+  useEffect(() => {
+    if (pendingScrollRestoreRef.current !== null) {
+      const targetScroll = pendingScrollRestoreRef.current;
+      pendingScrollRestoreRef.current = null;
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          window.scrollTo({ top: targetScroll, behavior: 'auto' });
+        }, 16);
+      });
+    }
+  }, [historyState]);
+
+  const resetNavigation = useCallback(
+    (targetPage?: AppPageId) => {
+      const homePage: AppPageId = targetPage || (isAdminRef.current ? 'admin-overview' : 'dashboard');
+      const rootLoc: AppLocation = normalizeLocation({ page: homePage });
+      const targetUrl = locationToUrl(rootLoc);
+
+      try {
+        window.history.replaceState(
+          { __codeviva: true, navIndex: 0, location: rootLoc },
+          '',
+          targetUrl
+        );
+      } catch {
+        // ignore
+      }
+
+      pendingScrollRestoreRef.current = 0;
+      setShowExitConfirm(false);
+      setHistoryState({ stack: [{ location: rootLoc, scrollY: 0 }], index: 0 });
+    },
+    []
+  );
+
+  // Sync auth state changes cleanly so Login/Signup/Logout never cause back loops
+  const hasAuthBootedRef = useRef(false);
+  const prevAuthStateRef = useRef<{ isAuthenticated: boolean; isAdmin: boolean }>({
+    isAuthenticated,
+    isAdmin,
+  });
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    if (!hasAuthBootedRef.current) {
+      hasAuthBootedRef.current = true;
+      prevAuthStateRef.current = { isAuthenticated, isAdmin };
+      if (!isAuthenticated) {
+        try {
+          window.history.replaceState(
+            { __codeviva: true, authView: 'login', navIndex: 0 },
+            '',
+            '/'
+          );
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    const prev = prevAuthStateRef.current;
+    prevAuthStateRef.current = { isAuthenticated, isAdmin };
+
+    if (!prev.isAuthenticated && isAuthenticated) {
+      // User just signed in or registered -> replace stack cleanly at role's home screen
+      setAuthViewState('login');
+      resetNavigation(isAdmin ? 'admin-overview' : 'dashboard');
+    } else if (prev.isAuthenticated && !isAuthenticated) {
+      // User signed out -> clear view state and return cleanly to Login root
+      viewStateRef.current = {};
+      try {
+        sessionStorage.removeItem(VIEW_STATE_STORAGE_KEY);
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      setAuthViewState('login');
+      setShowExitConfirm(false);
+      setHistoryState({ stack: [{ location: { page: 'dashboard' }, scrollY: 0 }], index: 0 });
+      try {
+        window.history.replaceState({ __codeviva: true, authView: 'login', navIndex: 0 }, '', '/');
+      } catch {
+        // ignore
+      }
+    } else if (isAuthenticated && prev.isAdmin !== isAdmin) {
+      // Role switched between Student <-> Admin -> reset cleanly to new role home
+      resetNavigation(isAdmin ? 'admin-overview' : 'dashboard');
+    }
+  }, [isLoading, isAuthenticated, isAdmin, resetNavigation]);
+
+  const setAuthView = useCallback((view: AuthViewType) => {
+    const prevView = authViewRef.current;
+    if (prevView === view) return;
+
+    setAuthViewState(view);
+    try {
+      if (view === 'signup') {
+        window.history.pushState(
+          { __codeviva: true, authView: 'signup', navIndex: 0 },
+          '',
+          window.location.pathname
+        );
+      } else {
+        window.history.replaceState(
+          { __codeviva: true, authView: 'login', navIndex: 0 },
+          '',
+          window.location.pathname
+        );
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const registerBackInterceptor = useCallback((id: string, handler: () => void) => {
+    backInterceptorsRef.current = [
+      ...backInterceptorsRef.current.filter((entry) => entry.id !== id),
+      { id, handler },
+    ];
+    return () => {
+      backInterceptorsRef.current = backInterceptorsRef.current.filter((entry) => entry.id !== id);
+    };
+  }, []);
+
+  const openExitConfirm = useCallback(() => setShowExitConfirm(true), []);
+  const cancelExitApp = useCallback(() => setShowExitConfirm(false), []);
+  const confirmExitApp = useCallback(() => {
+    setShowExitConfirm(false);
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.exitApp().catch(() => {});
+    } else {
+      window.close();
+    }
   }, []);
 
   const commitNavigation = useCallback(
@@ -794,10 +977,8 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         } catch {
           // ignore
         }
+        pendingScrollRestoreRef.current = options.preserveScroll ? null : 0;
         setHistoryState({ stack: updatedStack, index: curr.index });
-        if (!options.preserveScroll) {
-          requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }));
-        }
         return;
       }
 
@@ -816,11 +997,8 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         // ignore
       }
 
+      pendingScrollRestoreRef.current = options.preserveScroll ? null : 0;
       setHistoryState({ stack: truncated, index: nextIndex });
-
-      if (!options.preserveScroll) {
-        requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }));
-      }
     },
     [isAdmin, lastCourseId]
   );
@@ -839,20 +1017,63 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     [commitNavigation]
   );
 
-  const goBack = useCallback((fallbackParent?: AppLocation) => {
-    const curr = historyRef.current;
-    if (curr.index > 0) {
-      window.history.back();
-      return;
-    }
+  const goBack = useCallback(
+    (fallbackParent?: AppLocation) => {
+      // 1. If any overlay/modal/drawer is open, close the topmost one first
+      if (backInterceptorsRef.current.length > 0) {
+        const top = backInterceptorsRef.current[backInterceptorsRef.current.length - 1];
+        top.handler();
+        return;
+      }
 
-    // No prior browser history in this tab (e.g., opened deep link directly / Open in New Tab)
-    const activeLoc = curr.stack[curr.index]?.location || { page: 'dashboard' };
-    const parent = fallbackParent || getParentLocation(activeLoc, isAdmin);
-    if (!areLocationsEqual(activeLoc, parent)) {
-      commitNavigation(parent, { replace: true });
-    }
-  }, [commitNavigation, isAdmin]);
+      // 2. Auth flow back (Signup -> Login)
+      if (!isAuthenticatedRef.current) {
+        if (authViewRef.current === 'signup') {
+          setAuthView('login');
+        }
+        return;
+      }
+
+      const curr = historyRef.current;
+      if (curr.index > 0) {
+        const prevIndex = curr.index;
+        const targetIndex = prevIndex - 1;
+        const targetRecord = curr.stack[targetIndex];
+
+        try {
+          window.history.back();
+        } catch {
+          // ignore
+        }
+
+        // Safety fallback if WebView history did not emit popstate
+        setTimeout(() => {
+          if (historyRef.current.index === prevIndex && targetRecord) {
+            pendingScrollRestoreRef.current = targetRecord.scrollY || 0;
+            try {
+              window.history.replaceState(
+                { __codeviva: true, navIndex: targetIndex, location: targetRecord.location },
+                '',
+                locationToUrl(targetRecord.location)
+              );
+            } catch {
+              // ignore
+            }
+            setHistoryState((prev) => ({ ...prev, index: targetIndex }));
+          }
+        }, 70);
+        return;
+      }
+
+      // 3. No prior history entry in stack -> resolve logical parent (never exit from inner screens)
+      const activeLoc = curr.stack[curr.index]?.location || { page: 'dashboard' };
+      const parent = fallbackParent || getParentLocation(activeLoc, isAdmin);
+      if (!areLocationsEqual(activeLoc, parent)) {
+        commitNavigation(parent, { replace: true });
+      }
+    },
+    [commitNavigation, isAdmin, setAuthView]
+  );
 
   const goForward = useCallback(() => {
     const curr = historyRef.current;
@@ -861,6 +1082,61 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
+  // Single unified Android hardware/gesture back button listener via @capacitor/app
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    let cancelled = false;
+    let listenerHandle: PluginListenerHandle | null = null;
+
+    CapacitorApp.addListener('backButton', () => {
+      // 1. If exit confirmation is already open, dismiss it cleanly
+      if (showExitConfirmRef.current) {
+        setShowExitConfirm(false);
+        return;
+      }
+
+      // 2. If any modal, drawer, or search overlay is open, close the topmost one
+      if (backInterceptorsRef.current.length > 0) {
+        const top = backInterceptorsRef.current[backInterceptorsRef.current.length - 1];
+        top.handler();
+        return;
+      }
+
+      // 3. Unauthenticated flows: Signup -> Login, Login -> Exit Confirmation
+      if (!isAuthenticatedRef.current) {
+        if (authViewRef.current === 'signup') {
+          setAuthView('login');
+        } else {
+          setShowExitConfirm(true);
+        }
+        return;
+      }
+
+      // 4. Authenticated flows: navigate back in stack or parent until Home root
+      const curr = historyRef.current;
+      const activeLoc = curr.stack[curr.index]?.location || { page: 'dashboard' };
+      if (curr.index > 0 || !isAtRootHome(activeLoc, isAdminRef.current)) {
+        goBack();
+      } else {
+        setShowExitConfirm(true);
+      }
+    }).then((handle) => {
+      if (cancelled) {
+        handle.remove();
+      } else {
+        listenerHandle = handle;
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (listenerHandle) {
+        listenerHandle.remove();
+      }
+    };
+  }, [goBack, setAuthView]);
+
   // Keyboard shortcuts: Alt + ArrowLeft (Back), Alt + ArrowRight (Forward)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -868,10 +1144,11 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (e.key === 'ArrowLeft') {
           const curr = historyRef.current;
           const activeLoc = curr.stack[curr.index]?.location || { page: 'dashboard' };
-          const hasParent =
+          const hasAction =
+            backInterceptorsRef.current.length > 0 ||
             curr.index > 0 ||
-            (activeLoc.page !== 'dashboard' && activeLoc.page !== 'admin-overview');
-          if (hasParent) {
+            !isAtRootHome(activeLoc, isAdminRef.current);
+          if (hasAction) {
             e.preventDefault();
             goBack();
           }
@@ -912,6 +1189,14 @@ export const NavigationProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         canGoForward: historyState.index < historyState.stack.length - 1,
         historyLength: historyState.stack.length,
         historyIndex: historyState.index,
+        authView,
+        setAuthView,
+        showExitConfirm,
+        openExitConfirm,
+        confirmExitApp,
+        cancelExitApp,
+        resetNavigation,
+        registerBackInterceptor,
         navigate,
         replaceLocation,
         goBack,
@@ -931,4 +1216,19 @@ export const useNavigation = () => {
     throw new Error('useNavigation must be used within a NavigationProvider');
   }
   return ctx;
+};
+
+/**
+ * Registers a LIFO back-button interceptor whenever an overlay, modal, or drawer is open.
+ */
+export const useBackInterceptor = (isActive: boolean, onClose: () => void) => {
+  const { registerBackInterceptor } = useNavigation();
+  const id = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!isActive) return;
+    return registerBackInterceptor(id, () => onCloseRef.current());
+  }, [isActive, id, registerBackInterceptor]);
 };

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { cNotes, cppNotes, NoteFileEntry } from 'virtual:notes-manifest';
 import { BackButton } from '@/components/common/BackButton';
+import { useBackInterceptor } from '@/context/NavigationContext';
 import { BookOpen, FileText, Eye, Download, ExternalLink, X, ArrowRight } from 'lucide-react';
 
 interface BookmarksProps {
@@ -16,6 +17,8 @@ function formatFileSize(bytes: number): string {
 
 export const Bookmarks: React.FC<BookmarksProps> = ({ onNavigate, selectedCourse = null }) => {
   const [activeNote, setActiveNote] = useState<NoteFileEntry | null>(null);
+
+  useBackInterceptor(activeNote !== null, () => setActiveNote(null));
 
   // =========================================================================
   // PAGE 2: SELECTED COURSE NOTES PAGE (C Programming OR C++ Programming)

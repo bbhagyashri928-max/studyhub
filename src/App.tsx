@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useNavigation } from '@/context/NavigationContext';
+import { useNavigation, useBackInterceptor } from '@/context/NavigationContext';
 import { db } from '@/services/db';
 
 // Components
@@ -9,6 +9,7 @@ import { Sidebar } from '@/components/navigation/Sidebar';
 import { BottomNav } from '@/components/navigation/BottomNav';
 import { TopicReader } from '@/components/learning/TopicReader';
 import { NotFoundView } from '@/components/common/NotFoundView';
+import { ExitConfirmDialog } from '@/components/common/ExitConfirmDialog';
 
 // Pages
 import { Login } from '@/pages/auth/Login';
@@ -39,6 +40,9 @@ export const AppContent: React.FC = () => {
   const { location, currentRoute, navigate, replaceLocation, goBack } = useNavigation();
 
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+
+  // Close mobile drawer on hardware back press before navigating routes
+  useBackInterceptor(isMobileNavOpen, () => setIsMobileNavOpen(false));
 
   // Route guard: students never access admin-* routes; admins start at admin-overview
   useEffect(() => {
@@ -255,5 +259,15 @@ export const AppContent: React.FC = () => {
 };
 
 export default function App() {
-  return <AppContent />;
+  const { showExitConfirm, confirmExitApp, cancelExitApp } = useNavigation();
+  return (
+    <>
+      <AppContent />
+      <ExitConfirmDialog
+        isOpen={showExitConfirm}
+        onConfirm={confirmExitApp}
+        onCancel={cancelExitApp}
+      />
+    </>
+  );
 }
