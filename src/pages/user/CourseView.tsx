@@ -25,7 +25,7 @@ interface CourseViewProps {
 export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId, onNavigate, onOpenUnit }) => {
   const { currentUser } = useAuth();
   const userId = currentUser?.id || 'user-student-1';
-  const { location, navigate, goBack } = useNavigation();
+  const { location, navigate, replaceLocation, goBack } = useNavigation();
 
   const { 
     cProgress, 
@@ -317,21 +317,18 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
             courseId={courseId}
             userId={userId}
             onClose={() =>
-              navigate(
-                {
-                  ...location,
-                  stageId: undefined,
-                  stageTopicId: undefined,
-                  stageTab: undefined,
-                },
-                { preserveScroll: true }
-              )
+              goBack({
+                ...location,
+                stageId: undefined,
+                stageTopicId: undefined,
+                stageTab: undefined,
+              })
             }
             onNavigateToStepLearn={() => {
               onNavigate('step-learn');
             }}
             onNavigateStage={(nextStage) => {
-              navigate(
+              replaceLocation(
                 {
                   ...location,
                   stageId: nextStage.id,
@@ -355,7 +352,7 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
   // PAGE 1: COURSE DASHBOARD (Hero Banner + 5 Units Stack + Streak + Tabs)
   // =========================================================================
   return (
-    <div className="max-w-[1520px] w-full max-w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 sm:space-y-6 overflow-x-hidden animate-in fade-in duration-200">
+    <div className="max-w-[1520px] w-full max-w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-5 space-y-3.5 sm:space-y-5 overflow-x-hidden animate-in fade-in duration-200">
       
       {/* Top Back Navigation Bar */}
       <div className="flex items-center justify-between">
@@ -363,29 +360,24 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
       </div>
       
       {/* =========================================================================
-          1. HERO BANNER (Matches Reference Mockup)
-          - Deep cosmic midnight navy background with stars
-          - 3D Laptop with glowing cyan C screen, books, coffee mug with </>
-          - Large golden-yellow C logo + "C Programming"
-          - Stats pill row: 5 Units | 1 Practical Lab | Overall Progress 60%
-          - Script quote: "Dream it... Code it... Achieve it..."
+          1. COMPACT HERO BANNER (Proportional on Mobile & Desktop)
          ========================================================================= */}
-      <section className="relative overflow-hidden rounded-2xl sm:rounded-[28px] bg-gradient-to-r from-[#091224] via-[#0E1A33] to-[#122444] border border-[#1C3259] text-white p-4 sm:p-6 lg:p-8 shadow-xl">
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#091224] via-[#0E1A33] to-[#122444] border border-[#1C3259] text-white p-3.5 sm:p-5 shadow-lg">
         {/* Cosmic Starry Atmosphere */}
-        <div className="absolute inset-0 pointer-events-none opacity-40 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px]" />
-        <div className="absolute -right-16 -top-16 w-80 h-80 rounded-full bg-blue-600/10 blur-3xl pointer-events-none" />
-        <div className="absolute left-1/4 -bottom-16 w-72 h-72 rounded-full bg-teal-500/10 blur-3xl pointer-events-none" />
+        <div className="absolute inset-0 pointer-events-none opacity-35 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:20px_20px]" />
+        <div className="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-blue-600/10 blur-2xl pointer-events-none" />
+        <div className="absolute left-1/4 -bottom-12 w-48 h-48 rounded-full bg-teal-500/10 blur-2xl pointer-events-none" />
 
-        <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-5 sm:gap-6 lg:gap-8">
+        <div className="relative z-10 flex items-center justify-between gap-3 sm:gap-5">
           
-          {/* Left: 3D Laptop with Glowing Cyan 'C' & Books Illustration */}
+          {/* Left: Compact 3D Laptop with Glowing Course Logo & Books */}
           <div className="flex-shrink-0 flex items-center justify-center">
-            <div className="relative w-32 h-24 sm:w-56 sm:h-40 flex items-center justify-center">
+            <div className="relative w-20 h-16 sm:w-28 sm:h-20 lg:w-36 lg:h-24 flex items-center justify-center">
               {/* Glowing back aura */}
-              <div className="absolute inset-0 bg-cyan-500/20 rounded-full blur-2xl" />
+              <div className="absolute inset-0 bg-cyan-500/20 rounded-full blur-xl" />
 
               {/* 3D Isometric SVG Vector Composition */}
-              <svg viewBox="0 0 240 180" className="w-full h-full drop-shadow-2xl">
+              <svg viewBox="0 0 240 180" className="w-full h-full drop-shadow-md">
                 <defs>
                   <linearGradient id="laptopScreenGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                     <stop offset="0%" stopColor="#0B1528" />
@@ -411,13 +403,10 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
 
                 {/* Stack of Books at bottom left */}
                 <g transform="translate(10, 95)">
-                  {/* Book 1 (Amber) */}
                   <rect x="0" y="32" width="65" height="14" rx="3" fill="url(#book1Grad)" />
                   <rect x="4" y="34" width="58" height="2" fill="#FEF3C7" opacity="0.6" />
-                  {/* Book 2 (Purple) */}
                   <rect x="5" y="16" width="60" height="14" rx="3" fill="url(#book2Grad)" />
                   <rect x="8" y="18" width="54" height="2" fill="#EDE9FE" opacity="0.6" />
-                  {/* Book 3 (Teal) */}
                   <rect x="8" y="0" width="56" height="14" rx="3" fill="#0D9488" />
                   <rect x="12" y="2" width="48" height="2" fill="#CCFBF1" opacity="0.6" />
                 </g>
@@ -425,26 +414,33 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
                 {/* Coffee Mug on bottom left */}
                 <g transform="translate(26, 120)">
                   <rect x="0" y="0" width="22" height="26" rx="4" fill="url(#mugGrad)" stroke="#334155" strokeWidth="1" />
-                  {/* Mug Handle */}
                   <path d="M -4 6 C -8 6 -8 18 -4 18" fill="none" stroke="#334155" strokeWidth="2.5" />
-                  {/* Code symbol on mug */}
                   <text x="4" y="17" fill="#38BDF8" fontSize="10" fontFamily="monospace" fontWeight="bold">&lt;/&gt;</text>
                 </g>
 
                 {/* Isometric Laptop Base */}
                 <polygon points="75,138 220,138 200,154 55,154" fill="#334155" stroke="#475569" strokeWidth="1" />
                 <polygon points="80,140 215,140 197,152 62,152" fill="#1E293B" />
-                {/* Touchpad */}
                 <polygon points="120,143 158,143 154,150 116,150" fill="#0F172A" />
 
                 {/* Isometric Laptop Screen */}
                 <polygon points="78,35 212,35 220,138 75,138" fill="#1E293B" stroke="#475569" strokeWidth="1.5" />
                 <polygon points="84,40 206,40 214,133 82,133" fill="url(#laptopScreenGrad)" />
 
-                {/* Screen Neon Glow & C Logo */}
+                {/* Screen Neon Glow & Course Logo */}
                 <ellipse cx="148" cy="85" rx="36" ry="26" fill="#06B6D4" opacity="0.25" />
                 <circle cx="148" cy="86" r="22" fill="none" stroke="url(#cyanGlow)" strokeWidth="6" strokeDasharray="100 35" strokeDashoffset="12" filter="drop-shadow(0 0 8px #22D3EE)" />
-                <text x="140" y="94" fill="#E0F2FE" fontSize="24" fontWeight="900" fontFamily="sans-serif">C</text>
+                <text
+                  x="148"
+                  y="93"
+                  textAnchor="middle"
+                  fill="#E0F2FE"
+                  fontSize={courseId === 'cpp' ? '15' : '22'}
+                  fontWeight="900"
+                  fontFamily="sans-serif"
+                >
+                  {courseId === 'cpp' ? 'C++' : 'C'}
+                </text>
 
                 {/* Sparkles / Stars */}
                 <circle cx="225" cy="50" r="1.5" fill="#38BDF8" />
@@ -454,41 +450,36 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
             </div>
           </div>
 
-          {/* Center Info: Title, Subtitle, Stats Pill Row */}
-          <div className="flex-1 text-center lg:text-left space-y-2 sm:space-y-3">
-            <div className="flex items-center justify-center lg:justify-start gap-2.5 sm:gap-3">
-              {/* Golden Yellow 'C' Logo Badge */}
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-amber-400 text-navy-950 font-black text-xl sm:text-2xl flex items-center justify-center shadow-md flex-shrink-0">
+          {/* Center Info: Title, Compact Subtitle, Stats Pill Row */}
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-amber-400 text-navy-950 font-black text-xs sm:text-base flex items-center justify-center shadow-sm flex-shrink-0">
                 {courseId === 'c' ? 'C' : courseId === 'cpp' ? 'C++' : 'DEV'}
               </div>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white">
+              <h1 className="text-lg sm:text-2xl lg:text-3xl font-black tracking-tight text-white truncate">
                 {course.title}
               </h1>
             </div>
 
-            <p className="text-xs sm:text-sm lg:text-base text-slate-300 max-w-xl leading-relaxed">
-              {course.subtitle || 'Master the fundamentals of C from basics to advanced concepts.'}
+            <p className="text-[11px] sm:text-xs text-slate-300 max-w-xl leading-snug line-clamp-1 sm:line-clamp-2">
+              {course.subtitle || 'Master the fundamentals from basics to advanced concepts.'}
             </p>
 
-            {/* Horizontal Stats Pill Row (Matches Reference Exactly) */}
-            <div className="pt-1.5 flex flex-wrap items-center justify-center lg:justify-start gap-2 sm:gap-3">
-              {/* Units Count Pill */}
-              <div className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-[#15243F] border border-[#233A63] text-[11px] sm:text-xs font-semibold text-slate-200">
-                <BookOpen className="w-3.5 h-3.5 text-slate-300" />
+            {/* Compact Stats Pill Row */}
+            <div className="pt-0.5 flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <div className="flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-[#15243F] border border-[#233A63] text-[10px] sm:text-xs font-semibold text-slate-200">
+                <BookOpen className="w-3 h-3 text-slate-300" />
                 <span>{units.length} Units</span>
               </div>
 
-              {/* Practical Lab Pill */}
-              <div className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-[#15243F] border border-[#233A63] text-[11px] sm:text-xs font-semibold text-slate-200">
-                <FlaskConical className="w-3.5 h-3.5 text-slate-300" />
-                <span>1 Practical Lab</span>
+              <div className="flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-[#15243F] border border-[#233A63] text-[10px] sm:text-xs font-semibold text-slate-200">
+                <FlaskConical className="w-3 h-3 text-slate-300" />
+                <span>1 Lab</span>
               </div>
 
-              {/* Overall Progress with Amber Progress Bar Pill */}
-              <div className="flex items-center gap-2 sm:gap-2.5 px-3 sm:px-4 py-1 sm:py-1.5 rounded-full bg-[#15243F] border border-[#233A63] text-[11px] sm:text-xs font-semibold text-slate-200">
-                <BarChart3 className="w-3.5 h-3.5 text-slate-300" />
-                <span>Overall Progress</span>
-                <div className="w-14 sm:w-20 bg-[#0C1628] h-2 rounded-full overflow-hidden border border-[#1A2E4E]">
+              <div className="flex items-center gap-1.5 px-2.5 py-0.5 sm:py-1 rounded-full bg-[#15243F] border border-[#233A63] text-[10px] sm:text-xs font-semibold text-slate-200">
+                <BarChart3 className="w-3 h-3 text-slate-300" />
+                <div className="w-10 sm:w-16 bg-[#0C1628] h-1.5 rounded-full overflow-hidden border border-[#1A2E4E]">
                   <div 
                     className="h-full bg-amber-400 rounded-full transition-all duration-500" 
                     style={{ width: `${progressPercent}%` }}
@@ -499,17 +490,22 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
                 </span>
               </div>
             </div>
+
+            {/* Compact inline quote */}
+            <p className="font-serif italic text-[11px] sm:text-xs text-slate-300/90 tracking-wide font-light pt-0.5 lg:hidden">
+              &ldquo;Dream it... <span className="font-semibold text-amber-200">Code it... Achieve it...</span>&rdquo;
+            </p>
           </div>
 
-          {/* Right: Script Quote ("Dream it... Code it... Achieve it...") */}
-          <div className="flex-shrink-0 text-center lg:text-right px-2 sm:px-4 py-1 sm:py-2">
+          {/* Right Quote on Desktop */}
+          <div className="hidden lg:block flex-shrink-0 text-right px-3 py-1">
             <div className="relative inline-block">
-              <span className="absolute -top-3 -right-3 text-amber-300 text-xs animate-pulse">✦</span>
-              <p className="font-serif italic text-base sm:text-xl lg:text-2xl text-slate-200 tracking-wide font-light leading-snug drop-shadow">
+              <span className="absolute -top-2 -right-2 text-amber-300 text-xs animate-pulse">✦</span>
+              <p className="font-serif italic text-lg text-slate-200 tracking-wide font-light leading-snug drop-shadow">
                 &ldquo;Dream it...<br />
                 <span className="font-medium text-amber-200">Code it... Achieve it...</span>&rdquo;
               </p>
-              <span className="absolute -bottom-2 -left-2 text-cyan-300 text-[10px]">✦</span>
+              <span className="absolute -bottom-1 -left-2 text-cyan-300 text-[10px]">✦</span>
             </div>
           </div>
 

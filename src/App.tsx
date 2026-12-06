@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useNavigation } from '@/context/NavigationContext';
+import { useNavigation, useBackInterceptor } from '@/context/NavigationContext';
 import { db } from '@/services/db';
 
 // Components
@@ -9,6 +9,7 @@ import { Sidebar } from '@/components/navigation/Sidebar';
 import { BottomNav } from '@/components/navigation/BottomNav';
 import { TopicReader } from '@/components/learning/TopicReader';
 import { NotFoundView } from '@/components/common/NotFoundView';
+import { ExitConfirmDialog } from '@/components/common/ExitConfirmDialog';
 
 // Pages
 import { Login } from '@/pages/auth/Login';
@@ -37,10 +38,20 @@ import { StageManagement } from '@/pages/admin/StageManagement';
 
 export const AppContent: React.FC = () => {
   const { isAuthenticated, isAdmin } = useAuth();
-  const { location, currentRoute, navigate, replaceLocation, goBack } = useNavigation();
+  const {
+    location,
+    currentRoute,
+    navigate,
+    replaceLocation,
+    goBack,
+    authView,
+    setAuthView,
+  } = useNavigation();
 
-  const [authView, setAuthView] = useState<'login' | 'signup'>('login');
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+
+  // Close mobile drawer on hardware back press before navigating routes
+  useBackInterceptor(isMobileNavOpen, () => setIsMobileNavOpen(false));
 
   // Route guard: if non-admin lands on an admin-* URL, redirect cleanly to dashboard
   useEffect(() => {
@@ -55,18 +66,14 @@ export const AppContent: React.FC = () => {
       return (
         <Signup
           onNavigateToLogin={() => setAuthView('login')}
-          onSignupSuccess={() => replaceLocation({ page: 'dashboard' })}
+          onSignupSuccess={() => {}}
         />
       );
     }
     return (
       <Login
         onNavigateToSignup={() => setAuthView('signup')}
-        onLoginSuccess={() => {
-          if (location.page === 'dashboard' && isAdmin) {
-            replaceLocation({ page: 'admin-overview' });
-          }
-        }}
+        onLoginSuccess={() => {}}
       />
     );
   }
@@ -248,5 +255,15 @@ export const AppContent: React.FC = () => {
 };
 
 export default function App() {
-  return <AppContent />;
+  const { showExitConfirm, confirmExitApp, cancelExitApp } = useNavigation();
+  return (
+    <>
+      <AppContent />
+      <ExitConfirmDialog
+        isOpen={showExitConfirm}
+        onConfirm={confirmExitApp}
+        onCancel={cancelExitApp}
+      />
+    </>
+  );
 }

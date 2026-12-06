@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
+import { useBackInterceptor } from '@/context/NavigationContext';
 import { db } from '@/services/db';
 import { 
   BookOpen, ArrowRight, CheckCircle2, 
@@ -20,6 +21,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   } = useProgress();
 
   const [isAchievementModalOpen, setIsAchievementModalOpen] = useState(false);
+
+  useBackInterceptor(isAchievementModalOpen, () => setIsAchievementModalOpen(false));
 
   const cPercent = getCProgressPercentage();
   const cppPercent = getCppProgressPercentage();

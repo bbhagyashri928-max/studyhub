@@ -453,18 +453,15 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
           courseId={unit.courseId}
           userId={userId}
           onClose={() =>
-            navigate(
-              {
-                ...location,
-                stageId: undefined,
-                stageTopicId: undefined,
-                stageTab: undefined,
-              },
-              { preserveScroll: true }
-            )
+            goBack({
+              ...location,
+              stageId: undefined,
+              stageTopicId: undefined,
+              stageTab: undefined,
+            })
           }
           onNavigateStage={(nextStage) => {
-            navigate(
+            replaceLocation(
               {
                 ...location,
                 stageId: nextStage.id,

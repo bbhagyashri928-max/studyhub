@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
+import { useBackInterceptor } from '@/context/NavigationContext';
 import { db } from '@/services/db';
 import { 
   Menu, Search, Flame, Moon, Sun, Bell, User, LogOut, 
@@ -19,6 +20,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileNav, onNavigate })
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+
+  useBackInterceptor(isSearchOpen, () => setIsSearchOpen(false));
+  useBackInterceptor(isProfileMenuOpen, () => setIsProfileMenuOpen(false));
+  useBackInterceptor(isNotificationsOpen, () => setIsNotificationsOpen(false));
 
   const announcements = db.getAnnouncements().slice(0, 3);
 

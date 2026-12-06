@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
+import { useNavigation } from '@/context/NavigationContext';
 import { BackButton } from '@/components/common/BackButton';
 import { 
   Trophy, Medal, Crown, Flame, Zap, Award, Sparkles, Star, 
@@ -30,7 +31,14 @@ interface LeaderboardUser {
 export const Leaderboard: React.FC<LeaderboardProps> = ({ onNavigate }) => {
   const { currentUser } = useAuth();
   const { cProgress, cppProgress } = useProgress();
-  const [activeTab, setActiveTab] = useState<'weekly' | 'alltime' | 'c' | 'cpp'>('weekly');
+  const { getPageState, setPageState } = useNavigation();
+  const [activeTab, setActiveTabState] = useState<'weekly' | 'alltime' | 'c' | 'cpp'>(() =>
+    getPageState<'weekly' | 'alltime' | 'c' | 'cpp'>('leaderboard_tab', 'weekly')
+  );
+  const setActiveTab = (tab: 'weekly' | 'alltime' | 'c' | 'cpp') => {
+    setActiveTabState(tab);
+    setPageState('leaderboard_tab', tab);
+  };
 
   const userCompletedPracticals = cProgress.completedPracticalIds.length + cppProgress.completedPracticalIds.length;
   const userCompletedUnits = cProgress.completedUnitIds.length + cppProgress.completedUnitIds.length;

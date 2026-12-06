@@ -1,18 +1,46 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
+import { useNavigation } from '@/context/NavigationContext';
 import { BackButton } from '@/components/common/BackButton';
 import { User, Mail, Hash, BookOpen, Flame, Award, Save, Check } from 'lucide-react';
 
 export const Profile: React.FC = () => {
   const { currentUser, updateProfile } = useAuth();
   const { cProgress, cppProgress } = useProgress();
+  const { getPageState, setPageState } = useNavigation();
 
-  const [fullName, setFullName] = useState(currentUser?.fullName || '');
-  const [studentId, setStudentId] = useState(currentUser?.studentId || '');
-  const [bio, setBio] = useState(currentUser?.bio || '');
-  const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
+  const draftKeyPrefix = `profile_draft_${currentUser?.id || 'guest'}`;
+  const [fullName, setFullNameState] = useState(() =>
+    getPageState<string>(`${draftKeyPrefix}_name`, currentUser?.fullName || '')
+  );
+  const [studentId, setStudentIdState] = useState(() =>
+    getPageState<string>(`${draftKeyPrefix}_sid`, currentUser?.studentId || '')
+  );
+  const [bio, setBioState] = useState(() =>
+    getPageState<string>(`${draftKeyPrefix}_bio`, currentUser?.bio || '')
+  );
+  const [avatarUrl, setAvatarUrlState] = useState(() =>
+    getPageState<string>(`${draftKeyPrefix}_avatar`, currentUser?.avatarUrl || '')
+  );
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  const setFullName = (val: string) => {
+    setFullNameState(val);
+    setPageState(`${draftKeyPrefix}_name`, val);
+  };
+  const setStudentId = (val: string) => {
+    setStudentIdState(val);
+    setPageState(`${draftKeyPrefix}_sid`, val);
+  };
+  const setBio = (val: string) => {
+    setBioState(val);
+    setPageState(`${draftKeyPrefix}_bio`, val);
+  };
+  const setAvatarUrl = (val: string) => {
+    setAvatarUrlState(val);
+    setPageState(`${draftKeyPrefix}_avatar`, val);
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
