@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FccProject, FccStep, FCC_PROJECTS } from '@/courses/fccStepCurriculum';
 import { compilerService } from '@/services/compiler';
+import { useNavigation } from '@/context/NavigationContext';
+import { BackButton } from '@/components/common/BackButton';
 import confetti from 'canvas-confetti';
 import { 
   CheckCircle2, XCircle, Play, RotateCcw, HelpCircle, 
@@ -19,14 +21,32 @@ export const FccStepWorkspace: React.FC<FccStepWorkspaceProps> = ({
   initialStepNumber = 1,
   onNavigateBack,
 }) => {
+  const { location, replaceLocation } = useNavigation();
+
   // Selected project
-  const [selectedProjectId, setSelectedProjectId] = useState<string>(initialProjectId);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(
+    location.stepProjectId || initialProjectId
+  );
   const currentProject = FCC_PROJECTS.find(p => p.id === selectedProjectId) || FCC_PROJECTS[0];
 
   // Current step within project
-  const [currentStepNumber, setCurrentStepNumber] = useState<number>(initialStepNumber);
+  const [currentStepNumber, setCurrentStepNumber] = useState<number>(
+    location.stepNumber || initialStepNumber
+  );
   const currentStep: FccStep =
     currentProject.steps.find(s => s.stepNumber === currentStepNumber) || currentProject.steps[0];
+
+  useEffect(() => {
+    replaceLocation(
+      {
+        ...location,
+        page: 'step-learn',
+        stepProjectId: currentProject.id,
+        stepNumber: currentStep.stepNumber,
+      },
+      { preserveScroll: true }
+    );
+  }, [currentProject.id, currentStep.stepNumber]);
 
   // Code editor state
   const [code, setCode] = useState<string>(() => {
@@ -193,13 +213,10 @@ export const FccStepWorkspace: React.FC<FccStepWorkspaceProps> = ({
         
         {/* Left: Back Link & Project Title */}
         <div className="flex items-center gap-3 min-w-0">
-          <button
+          <BackButton
+            variant="dark"
             onClick={onNavigateBack}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Curriculum</span>
-          </button>
+          />
 
           <div className="h-4 w-px bg-slate-700 hidden sm:block" />
 

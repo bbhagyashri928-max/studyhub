@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Quiz } from '@/types';
 import { useProgress } from '@/context/ProgressContext';
+import { BackButton } from '@/components/common/BackButton';
 import { CheckCircle2, XCircle, Award, RotateCcw, X, ArrowRight, HelpCircle } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -74,19 +75,23 @@ export const UnitQuizModal: React.FC<UnitQuizModalProps> = ({ quiz, isOpen, onCl
       <div className="bg-white dark:bg-navy-900 rounded-2xl shadow-soft-lg max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-navy-100 dark:border-navy-800">
         
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-navy-100 dark:border-navy-800 bg-ivory-100 dark:bg-navy-950">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400">
-                Unit Assessment
-              </span>
-              <span className="text-xs text-slate-500">{quiz.unitTitle}</span>
+        <div className="flex items-center justify-between gap-3 p-4 sm:p-5 border-b border-navy-100 dark:border-navy-800 bg-ivory-100 dark:bg-navy-950">
+          <div className="flex items-center gap-3 min-w-0">
+            <BackButton onClick={onClose} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400">
+                  Unit Assessment
+                </span>
+                <span className="text-xs text-slate-500 truncate hidden sm:inline">{quiz.unitTitle}</span>
+              </div>
+              <h2 className="text-base sm:text-xl font-bold text-navy-900 dark:text-white mt-0.5 truncate">{quiz.title}</h2>
             </div>
-            <h2 className="text-xl font-bold text-navy-900 dark:text-white mt-1">{quiz.title}</h2>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-navy-900 dark:hover:text-white rounded-lg hover:bg-white dark:hover:bg-navy-800 transition-colors"
+            aria-label="Close quiz"
+            className="p-2 text-slate-400 hover:text-navy-900 dark:hover:text-white rounded-lg hover:bg-white dark:hover:bg-navy-800 transition-colors flex-shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -227,7 +232,7 @@ export const UnitQuizModal: React.FC<UnitQuizModalProps> = ({ quiz, isOpen, onCl
                   onClick={onClose}
                   className="px-5 py-2 rounded-xl bg-teal-500 hover:bg-teal-600 text-navy-950 font-bold text-sm transition-all shadow-sm"
                 >
-                  Close
+                  Back to Topic
                 </button>
               </>
             ) : (

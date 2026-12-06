@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { db } from '@/services/db';
 import { useProgress } from '@/context/ProgressContext';
+import { useNavigation } from '@/context/NavigationContext';
 import { CodeEditor } from '@/components/code-editor/CodeEditor';
+import { BackButton } from '@/components/common/BackButton';
 import { PracticalProgram, CourseId } from '@/types';
 import { 
-  Terminal, Search, Filter, CheckCircle2, Bookmark, Copy, 
-  Play, Sparkles, ChevronRight, HelpCircle, Code 
+  Terminal, Search, CheckCircle2, Bookmark, 
+  HelpCircle
 } from 'lucide-react';
 
 interface PracticalLabProps {
@@ -16,10 +18,18 @@ interface PracticalLabProps {
 export const PracticalLab: React.FC<PracticalLabProps> = ({
   initialCourseId = 'c',
 }) => {
-  const [courseFilter, setCourseFilter] = useState<CourseId>(initialCourseId);
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  
+  const { location, navigate, replaceLocation, getPageState, setPageState } = useNavigation();
+  const courseFilter: CourseId = location.courseId || initialCourseId;
+
+  const [selectedCategory, setSelectedCategory] = useState<string>(() =>
+    getPageState<string>(`practical_cat_${courseFilter}`, 'All')
+  );
+  const [searchQuery, setSearchQuery] = useState<string>(() =>
+    getPageState<string>(`practical_search_${courseFilter}`, '')
+  );
+  const directoryRef = useRef<HTMLDivElement>(null);
+  const editorCardRef = useRef<HTMLDivElement>(null);
+
   const { cProgress, cppProgress, togglePracticalCompletion, toggleBookmark, isBookmarked } = useProgress();
 
   const allPracticals = db.getPracticals(courseFilter);
@@ -35,20 +45,52 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
     return matchesCat && matchesSearch;
   });
 
-  const [activeProgramId, setActiveProgramId] = useState<string>(
-    filteredPracticals[0]?.id || allPracticals[0]?.id || ''
-  );
+  const activeProgramId = location.programId || filteredPracticals[0]?.id || allPracticals[0]?.id || '';
 
   const activeProgram: PracticalProgram | undefined = 
     filteredPracticals.find(p => p.id === activeProgramId) || filteredPracticals[0] || allPracticals[0];
+
+  const handleSelectProgram = (programId: string) => {
+    if (!location.programId) {
+      // Opening practical code from the practical section -> push so Back returns to the practical section
+      navigate({ page: 'practical-lab', courseId: courseFilter, programId }, { preserveScroll: true });
+    } else {
+      replaceLocation({ page: 'practical-lab', courseId: courseFilter, programId }, { preserveScroll: true });
+    }
+    if (window.innerWidth < 1024 && editorCardRef.current) {
+      requestAnimationFrame(() => {
+        editorCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  };
+
+  const handleBackToPracticals = () => {
+    navigate({ page: 'practical-lab', courseId: courseFilter }, { preserveScroll: true });
+    if (directoryRef.current) {
+      requestAnimationFrame(() => {
+        directoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  };
+
+  const handleSwitchCourse = (nextCourse: CourseId) => {
+    setSelectedCategory('All');
+    setPageState(`practical_cat_${nextCourse}`, 'All');
+    navigate({ page: 'practical-lab', courseId: nextCourse });
+  };
 
   const currentProgress = courseFilter === 'c' ? cProgress : cppProgress;
   const isCompleted = activeProgram ? currentProgress.completedPracticalIds.includes(activeProgram.id) : false;
   const isBookmarkedCurrent = activeProgram ? isBookmarked(activeProgram.id) : false;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 animate-in fade-in duration-200">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 animate-in fade-in duration-200">
       
+      {/* Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton contextText={`${courseFilter.toUpperCase()} Practical Lab`} />
+      </div>
+
       {/* Lab Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-navy-100 dark:border-navy-800">
         <div>
@@ -69,10 +111,7 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
         {/* Course Switcher Tabs */}
         <div className="flex p-1 rounded-xl bg-ivory-100 dark:bg-navy-900 border border-navy-100 dark:border-navy-800 self-start sm:self-auto gap-1">
           <button
-            onClick={() => {
-              setCourseFilter('c');
-              setSelectedCategory('All');
-            }}
+            onClick={() => handleSwitchCourse('c')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               courseFilter === 'c'
                 ? 'bg-teal-500 text-navy-950 shadow-sm'
@@ -82,10 +121,7 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
             C Practical Lab
           </button>
           <button
-            onClick={() => {
-              setCourseFilter('cpp');
-              setSelectedCategory('All');
-            }}
+            onClick={() => handleSwitchCourse('cpp')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               courseFilter === 'cpp'
                 ? 'bg-coral-500 text-white shadow-sm'
@@ -105,7 +141,10 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
           <input
             type="text"
             value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
+            onChange={e => {
+              setSearchQuery(e.target.value);
+              setPageState(`practical_search_${courseFilter}`, e.target.value);
+            }}
             placeholder={`Search ${courseFilter.toUpperCase()} practical programs by title, problem, or concepts...`}
             className="w-full pl-10 pr-4 py-2 text-xs rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 text-navy-900 dark:text-white outline-none focus:border-teal-500"
           />
@@ -116,7 +155,10 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
           {categories.map(cat => (
             <button
               key={cat}
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => {
+                setSelectedCategory(cat);
+                setPageState(`practical_cat_${courseFilter}`, cat);
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                 selectedCategory === cat
                   ? 'bg-navy-900 dark:bg-teal-500 text-white dark:text-navy-950 font-bold'
@@ -133,7 +175,7 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* Left: Program Directory (4 cols) */}
-        <div className="lg:col-span-4 bg-white dark:bg-navy-900 rounded-2xl border border-navy-100 dark:border-navy-800 p-4 shadow-soft max-h-[75vh] overflow-y-auto">
+        <div ref={directoryRef} className="lg:col-span-4 bg-white dark:bg-navy-900 rounded-2xl border border-navy-100 dark:border-navy-800 p-4 shadow-soft max-h-[75vh] overflow-y-auto">
           <div className="flex items-center justify-between pb-3 mb-2 border-b border-navy-100 dark:border-navy-800 text-xs">
             <span className="font-bold text-navy-900 dark:text-white">Program Directory</span>
             <span className="text-slate-400">{filteredPracticals.length} Found</span>
@@ -147,7 +189,7 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
               return (
                 <button
                   key={pr.id}
-                  onClick={() => setActiveProgramId(pr.id)}
+                  onClick={() => handleSelectProgram(pr.id)}
                   className={`w-full text-left p-3 rounded-xl transition-all flex items-start gap-2.5 text-xs ${
                     isSelected
                       ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 font-semibold border border-teal-200 dark:border-teal-800 shadow-sm'
@@ -174,10 +216,22 @@ export const PracticalLab: React.FC<PracticalLabProps> = ({
 
         {/* Right: Active Program View & Code Editor (8 cols) */}
         {activeProgram ? (
-          <div className="lg:col-span-8 space-y-6">
+          <div ref={editorCardRef} className="lg:col-span-8 space-y-6">
             
             {/* Program Details Header Card */}
             <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 shadow-soft">
+              {location.programId && (
+                <div className="mb-3 pb-3 border-b border-slate-100 dark:border-navy-800 flex items-center justify-between">
+                  <BackButton
+                    label="Back to Practicals"
+                    variant="subtle"
+                    onClick={handleBackToPracticals}
+                  />
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {courseFilter.toUpperCase()} Practical Code
+                  </span>
+                </div>
+              )}
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">

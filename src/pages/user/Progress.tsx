@@ -2,6 +2,7 @@ import React from 'react';
 import { useProgress } from '@/context/ProgressContext';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/services/db';
+import { BackButton } from '@/components/common/BackButton';
 import { 
   Award, CheckCircle2, Flame, Target, BookOpen, Terminal, 
   TrendingUp, Calendar, ShieldCheck 
@@ -44,8 +45,13 @@ export const Progress: React.FC = () => {
   const totalCertifiedUnits = cProgress.completedUnitIds.length + cppProgress.completedUnitIds.length;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in duration-200">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 animate-in fade-in duration-200">
       
+      {/* Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton contextText="Academic Analytics & Report" />
+      </div>
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-navy-100 dark:border-navy-800">
         <div>

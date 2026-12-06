@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
+import { BackButton } from '@/components/common/BackButton';
 import { 
   Trophy, Medal, Crown, Flame, Zap, Award, Sparkles, Star, 
   ArrowUpRight, ShieldCheck, CheckCircle2, TrendingUp, Code2, 
@@ -163,8 +164,13 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ onNavigate }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 animate-in fade-in duration-200">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-in fade-in duration-200">
       
+      {/* Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton contextText="Hall of Fame Leaderboard" />
+      </div>
+
       {/* Header Banner */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#071325] via-[#0C223E] to-[#0A2E44] border border-[#19365F] p-6 sm:p-8 text-white shadow-xl">
         <div className="absolute right-0 top-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />

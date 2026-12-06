@@ -5,13 +5,16 @@ import './index.css';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { ProgressProvider } from './context/ProgressContext';
+import { NavigationProvider } from './context/NavigationContext';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider>
       <AuthProvider>
         <ProgressProvider>
-          <App />
+          <NavigationProvider>
+            <App />
+          </NavigationProvider>
         </ProgressProvider>
       </AuthProvider>
     </ThemeProvider>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { db } from '@/services/db';
 import { Unit, Topic, CourseId } from '@/types';
+import { BackButton } from '@/components/common/BackButton';
 import { 
   BookOpen, Plus, Edit, Trash2, CheckCircle2, XCircle, 
   ChevronRight, Save, X, Eye, FileCode 
@@ -58,8 +59,13 @@ export const CourseManagement: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 animate-in fade-in duration-200">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 animate-in fade-in duration-200">
       
+      {/* Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton contextText="Admin > Course Management" />
+      </div>
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-navy-100 dark:border-navy-800">
         <div>

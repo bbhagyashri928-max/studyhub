@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { useNavigation } from '@/context/NavigationContext';
 import { 
   Home, BarChart3, Bookmark, 
   User, Settings, LogOut, ChevronDown, ChevronRight, 
@@ -20,16 +21,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpenMobile,
   onCloseMobile,
 }) => {
-  const { currentUser, isAdmin, logout, switchDemoAccount } = useAuth();
+  const { isAdmin, logout, switchDemoAccount } = useAuth();
+  const { location } = useNavigation();
   const [isCDropdownOpen, setIsCDropdownOpen] = useState(true);
   const [isCppDropdownOpen, setIsCppDropdownOpen] = useState(false);
+
+  // Auto-open the matching course section when user enters C++ or C views
+  useEffect(() => {
+    if (location.courseId === 'cpp' || currentRoute === 'course-cpp' || currentRoute === 'cpp-game') {
+      setIsCppDropdownOpen(true);
+    } else if (location.courseId === 'c' || currentRoute === 'course-c' || currentRoute === 'c-game') {
+      setIsCDropdownOpen(true);
+    }
+  }, [location.courseId, currentRoute]);
 
   const handleItemClick = (id: string) => {
     onNavigate(id);
     onCloseMobile();
   };
 
-  const isCDashboardActive = currentRoute === 'course-c' || currentRoute.startsWith('c-unit-');
+  const isCDashboardActive =
+    currentRoute === 'course-c' ||
+    (currentRoute === 'unit-reader' && location.courseId === 'c') ||
+    currentRoute.startsWith('c-unit-');
+  const isCppDashboardActive =
+    currentRoute === 'course-cpp' ||
+    (currentRoute === 'unit-reader' && location.courseId === 'cpp') ||
+    currentRoute.startsWith('cpp-unit-');
   const isDashboardActive = currentRoute === 'dashboard';
 
   return (
@@ -151,18 +169,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   { id: 'c-unit-3', label: 'Unit 3' },
                   { id: 'c-unit-4', label: 'Unit 4' },
                   { id: 'c-unit-5', label: 'Unit 5' },
-                ].map((u) => (
-                  <button
-                    key={u.id}
-                    onClick={() => handleItemClick(`course-c?unit=${u.id}`)}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-slate-400 hover:text-teal-300 hover:bg-[#12233D] transition-colors block"
-                  >
-                    {u.label}
-                  </button>
-                ))}
+                ].map((u) => {
+                  const isActiveUnit = location.unitId === u.id && (currentRoute === 'course-c' || currentRoute === 'unit-reader');
+                  return (
+                    <button
+                      key={u.id}
+                      onClick={() => handleItemClick(`course-c?unit=${u.id}`)}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors block ${
+                        isActiveUnit
+                          ? 'bg-teal-500/20 text-teal-300 font-bold'
+                          : 'text-slate-400 hover:text-teal-300 hover:bg-[#12233D]'
+                      }`}
+                    >
+                      {u.label}
+                    </button>
+                  );
+                })}
                 <button
                   onClick={() => handleItemClick('practical-lab?course=c')}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-teal-400 hover:text-teal-300 hover:bg-[#12233D] transition-colors flex items-center gap-1.5 font-medium"
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center gap-1.5 font-medium ${
+                    currentRoute === 'practical-lab' && location.courseId === 'c'
+                      ? 'bg-teal-500/20 text-teal-300 font-bold'
+                      : 'text-teal-400 hover:text-teal-300 hover:bg-[#12233D]'
+                  }`}
                 >
                   <Terminal className="w-3 h-3" />
                   <span>Practical Lab</span>
@@ -190,7 +219,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 setIsCppDropdownOpen(!isCppDropdownOpen);
               }}
               className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                currentRoute === 'course-cpp' || currentRoute.startsWith('cpp-unit-')
+                isCppDashboardActive
                   ? 'bg-[#192E52] text-white'
                   : 'text-slate-300 hover:bg-[#13223B] hover:text-white'
               }`}
@@ -213,18 +242,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   { id: 'cpp-unit-3', label: 'Unit 3' },
                   { id: 'cpp-unit-4', label: 'Unit 4' },
                   { id: 'cpp-unit-5', label: 'Unit 5' },
-                ].map((u) => (
-                  <button
-                    key={u.id}
-                    onClick={() => handleItemClick(`course-cpp?unit=${u.id}`)}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-slate-400 hover:text-purple-300 hover:bg-[#12233D] transition-colors block"
-                  >
-                    {u.label}
-                  </button>
-                ))}
+                ].map((u) => {
+                  const isActiveUnit = location.unitId === u.id && (currentRoute === 'course-cpp' || currentRoute === 'unit-reader');
+                  return (
+                    <button
+                      key={u.id}
+                      onClick={() => handleItemClick(`course-cpp?unit=${u.id}`)}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors block ${
+                        isActiveUnit
+                          ? 'bg-purple-500/20 text-purple-300 font-bold'
+                          : 'text-slate-400 hover:text-purple-300 hover:bg-[#12233D]'
+                      }`}
+                    >
+                      {u.label}
+                    </button>
+                  );
+                })}
                 <button
                   onClick={() => handleItemClick('practical-lab?course=cpp')}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-purple-400 hover:text-purple-300 hover:bg-[#12233D] transition-colors flex items-center gap-1.5 font-medium"
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center gap-1.5 font-medium ${
+                    currentRoute === 'practical-lab' && location.courseId === 'cpp'
+                      ? 'bg-purple-500/20 text-purple-300 font-bold'
+                      : 'text-purple-400 hover:text-purple-300 hover:bg-[#12233D]'
+                  }`}
                 >
                   <Terminal className="w-3 h-3" />
                   <span>Practical Lab</span>

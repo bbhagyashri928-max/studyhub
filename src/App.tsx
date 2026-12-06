@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { useNavigation } from '@/context/NavigationContext';
 import { db } from '@/services/db';
-import { CourseId } from '@/types';
 
 // Components
 import { Header } from '@/components/common/Header';
 import { Sidebar } from '@/components/navigation/Sidebar';
 import { BottomNav } from '@/components/navigation/BottomNav';
 import { TopicReader } from '@/components/learning/TopicReader';
+import { NotFoundView } from '@/components/common/NotFoundView';
 
 // Pages
 import { Login } from '@/pages/auth/Login';
@@ -35,40 +36,18 @@ import { AnalyticsReports } from '@/pages/admin/AnalyticsReports';
 import { StageManagement } from '@/pages/admin/StageManagement';
 
 export const AppContent: React.FC = () => {
-  const { isAuthenticated, isAdmin, currentUser } = useAuth();
-  
-  // Navigation State
-  const [currentRoute, setCurrentRoute] = useState<string>(() => {
-    return isAdmin ? 'admin-overview' : 'dashboard';
-  });
+  const { isAuthenticated, isAdmin } = useAuth();
+  const { location, currentRoute, navigate, replaceLocation, goBack } = useNavigation();
+
   const [authView, setAuthView] = useState<'login' | 'signup'>('login');
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
-  const [practicalLabCourse, setPracticalLabCourse] = useState<CourseId>('c');
 
-  // Active Unit Reader State
-  const [activeUnitId, setActiveUnitId] = useState<string | null>(null);
-  const [activeTopicId, setActiveTopicId] = useState<string | undefined>(undefined);
-
-  // Check for URL parameters on load (e.g. ?course=c&unit=c-unit-1)
-  React.useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const unitParam = params.get('unit');
-      const courseParam = params.get('course');
-      if (unitParam) {
-        setActiveUnitId(unitParam);
-        if (courseParam) {
-          setCurrentRoute(`course-${courseParam}`);
-        } else {
-          setCurrentRoute('unit-reader');
-        }
-      } else if (courseParam) {
-        setCurrentRoute(`course-${courseParam}`);
-      }
-    } catch (e) {
-      // Ignore URL parsing errors on restricted environments
+  // Route guard: if non-admin lands on an admin-* URL, redirect cleanly to dashboard
+  useEffect(() => {
+    if (isAuthenticated && !isAdmin && location.page.startsWith('admin-')) {
+      replaceLocation({ page: 'dashboard' });
     }
-  }, []);
+  }, [isAuthenticated, isAdmin, location.page, replaceLocation]);
 
   // If user is not logged in, render authentication screens
   if (!isAuthenticated) {
@@ -76,99 +55,75 @@ export const AppContent: React.FC = () => {
       return (
         <Signup
           onNavigateToLogin={() => setAuthView('login')}
-          onSignupSuccess={() => setCurrentRoute('dashboard')}
+          onSignupSuccess={() => replaceLocation({ page: 'dashboard' })}
         />
       );
     }
     return (
       <Login
         onNavigateToSignup={() => setAuthView('signup')}
-        onLoginSuccess={() => setCurrentRoute(isAdmin ? 'admin-overview' : 'dashboard')}
+        onLoginSuccess={() => {
+          if (location.page === 'dashboard' && isAdmin) {
+            replaceLocation({ page: 'admin-overview' });
+          }
+        }}
       />
     );
   }
 
-  // Handle generic navigation (including deep links from search)
+  // Handle generic string or deep-link navigation
   const handleNavigate = (route: string) => {
-    // Check if it is a unit route, e.g. "courses/c/unit/c-unit-1?topic=c-u1-t2"
-    if (route.includes('/unit/')) {
-      const parts = route.split('/unit/');
-      const unitAndQuery = parts[1].split('?topic=');
-      const unitId = unitAndQuery[0];
-      const topicId = unitAndQuery[1];
-      setActiveUnitId(unitId);
-      setActiveTopicId(topicId);
-      setCurrentRoute('unit-reader');
-      return;
-    }
-
-    if (route.startsWith('course-c?unit=')) {
-      const unitId = route.split('?unit=')[1];
-      setActiveUnitId(unitId);
-      setCurrentRoute('course-c');
-      return;
-    }
-
-    if (route.startsWith('course-cpp?unit=')) {
-      const unitId = route.split('?unit=')[1];
-      setActiveUnitId(unitId);
-      setCurrentRoute('course-cpp');
-      return;
-    }
-
-    // Check practical lab route with course param
-    if (route.startsWith('practical-lab')) {
-      if (route.includes('course=cpp')) {
-        setPracticalLabCourse('cpp');
-      } else {
-        setPracticalLabCourse('c');
-      }
-      setCurrentRoute('practical-lab');
-      return;
-    }
-
-    // Reset unit reader if navigating away
-    setActiveUnitId(null);
-    setActiveTopicId(undefined);
-
-    // Route guard: if student attempts to navigate to admin route, fallback to dashboard
-    if (!isAdmin && route.startsWith('admin-')) {
-      setCurrentRoute('dashboard');
-      return;
-    }
-
-    setCurrentRoute(route);
+    navigate(route);
   };
 
   const handleOpenUnit = (unitId: string, topicId?: string) => {
-    setActiveUnitId(unitId);
-    setActiveTopicId(topicId);
-    setCurrentRoute('unit-reader');
+    const unit = db.getUnit(unitId);
+    navigate({
+      page: 'unit-reader',
+      courseId: unit?.courseId,
+      unitId,
+      topicId,
+    });
   };
 
   // Render current active screen
   const renderCurrentView = () => {
+    if (currentRoute === 'not-found') {
+      return <NotFoundView invalidPath={location.invalidPath} />;
+    }
+
     // Full-screen distraction-free step learning mode (freeCodeCamp style)
-    if (currentRoute === 'step-learn' || currentRoute === 'fcc-steps') {
+    if (currentRoute === 'step-learn') {
       return (
         <FccStepWorkspace
-          onNavigateBack={() => handleNavigate('dashboard')}
+          initialProjectId={location.stepProjectId}
+          initialStepNumber={location.stepNumber}
+          onNavigateBack={() => goBack()}
         />
       );
     }
 
     // 1. Interactive Topic Reader for specific Unit
-    if (currentRoute === 'unit-reader' && activeUnitId) {
-      const unit = db.getUnit(activeUnitId);
-      if (unit) {
-        return (
-          <TopicReader
-            unit={unit}
-            initialTopicId={activeTopicId}
-            onNavigateBack={() => handleNavigate(`course-${unit.courseId}`)}
-          />
-        );
+    if (currentRoute === 'unit-reader') {
+      const unit = location.unitId ? db.getUnit(location.unitId) : undefined;
+      if (!unit) {
+        return <NotFoundView invalidPath={location.unitId || 'unit-reader'} />;
       }
+      return (
+        <TopicReader
+          key={unit.id}
+          unit={unit}
+          initialTopicId={location.topicId}
+          onNavigateBack={() =>
+            goBack({
+              page: unit.courseId === 'cpp' ? 'course-cpp' : 'course-c',
+              courseId: unit.courseId,
+              courseTab: 'unit-detail',
+              unitId: unit.id,
+            })
+          }
+        />
+      );
     }
 
     // 2. Admin Views (Protected)
@@ -198,7 +153,6 @@ export const AppContent: React.FC = () => {
       case 'dashboard':
         return <Dashboard onNavigate={handleNavigate} />;
       case 'c-game':
-      case 'game-c':
         return (
           <CGameView
             onNavigateToCourse={() => handleNavigate('course-c')}
@@ -206,19 +160,18 @@ export const AppContent: React.FC = () => {
           />
         );
       case 'cpp-game':
-      case 'game-cpp':
         return (
           <CppGameView
             onNavigateToCourse={() => handleNavigate('course-cpp')}
             onNavigateToUnit={(unitId) => handleOpenUnit(unitId)}
           />
         );
-      case 'courses':
       case 'course-c':
         return (
           <CourseView
+            key="c"
             courseId="c"
-            initialUnitId={activeUnitId || undefined}
+            initialUnitId={location.unitId}
             onNavigate={handleNavigate}
             onOpenUnit={handleOpenUnit}
           />
@@ -226,8 +179,9 @@ export const AppContent: React.FC = () => {
       case 'course-cpp':
         return (
           <CourseView
+            key="cpp"
             courseId="cpp"
-            initialUnitId={activeUnitId || undefined}
+            initialUnitId={location.unitId}
             onNavigate={handleNavigate}
             onOpenUnit={handleOpenUnit}
           />
@@ -235,7 +189,7 @@ export const AppContent: React.FC = () => {
       case 'practical-lab':
         return (
           <PracticalLab
-            initialCourseId={practicalLabCourse}
+            initialCourseId={location.courseId || 'c'}
             onNavigate={handleNavigate}
           />
         );
@@ -250,7 +204,7 @@ export const AppContent: React.FC = () => {
       case 'leaderboard':
         return <Leaderboard onNavigate={handleNavigate} />;
       default:
-        return <Dashboard onNavigate={handleNavigate} />;
+        return <NotFoundView invalidPath={currentRoute} />;
     }
   };
 

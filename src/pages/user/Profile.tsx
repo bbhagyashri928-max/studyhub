@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
+import { BackButton } from '@/components/common/BackButton';
 import { User, Mail, Hash, BookOpen, Flame, Award, Save, Check } from 'lucide-react';
 
 export const Profile: React.FC = () => {
@@ -37,8 +38,13 @@ export const Profile: React.FC = () => {
   const totalCertifiedUnits = cProgress.completedUnitIds.length + cppProgress.completedUnitIds.length;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-8 animate-in fade-in duration-200">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-in fade-in duration-200">
       
+      {/* Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton contextText="Student Profile" />
+      </div>
+
       {/* Header */}
       <div className="pb-6 border-b border-navy-100 dark:border-navy-800">
         <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-400">

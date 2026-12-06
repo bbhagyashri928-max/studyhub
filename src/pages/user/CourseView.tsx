@@ -2,9 +2,12 @@ import React, { useState } from 'react';
 import { db } from '@/services/db';
 import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
+import { useNavigation } from '@/context/NavigationContext';
 import { CourseId, Stage } from '@/types';
 import { TopicStageAccordion } from '@/components/stages/TopicStageAccordion';
 import { StageModalReader } from '@/components/stages/StageModalReader';
+import { BackButton } from '@/components/common/BackButton';
+import { NotFoundView } from '@/components/common/NotFoundView';
 import { 
   BookOpen, Terminal, CheckCircle2, Circle, Clock, Award, 
   ArrowRight, ChevronLeft, ChevronRight, Play, ChevronDown, ChevronUp,
@@ -22,6 +25,7 @@ interface CourseViewProps {
 export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId, onNavigate, onOpenUnit }) => {
   const { currentUser } = useAuth();
   const userId = currentUser?.id || 'user-student-1';
+  const { location, navigate, goBack } = useNavigation();
 
   const { 
     cProgress, 
@@ -30,48 +34,65 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
     getCppProgressPercentage 
   } = useProgress();
 
-  const [activeTab, setActiveTab] = useState<'units' | 'unit-detail' | 'overview' | 'achievements'>(() => {
-    return initialUnitId ? 'unit-detail' : 'units';
-  });
-  const [selectedUnitId, setSelectedUnitId] = useState<string>(() => {
-    return initialUnitId || (courseId === 'c' ? 'c-unit-1' : 'cpp-unit-1');
-  });
-  const [isUnitDetailCollapsed, setIsUnitDetailCollapsed] = useState<boolean>(false);
-  const [activeStageData, setActiveStageData] = useState<{ stage: Stage; allTopicStages: Stage[] } | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  // Sync initialUnitId if updated externally
-  React.useEffect(() => {
-    if (initialUnitId) {
-      setSelectedUnitId(initialUnitId);
-      setActiveTab('unit-detail');
-    }
-  }, [initialUnitId]);
+  const activeTab: 'units' | 'unit-detail' | 'overview' | 'achievements' =
+    location.courseTab || (initialUnitId ? 'unit-detail' : 'units');
+  const selectedUnitId: string =
+    location.unitId || initialUnitId || (courseId === 'c' ? 'c-unit-1' : 'cpp-unit-1');
+  const [, setRefreshKey] = useState(0);
 
   const course = db.getCourse(courseId);
   const units = db.getUnits(courseId);
-  const practicals = db.getPracticals(courseId);
   const progress = courseId === 'c' ? cProgress : cppProgress;
   const progressPercent = courseId === 'c' 
     ? getCProgressPercentage() 
     : getCppProgressPercentage();
 
+  // Derive active stage modal data from URL/history state
+  const activeStageData: { stage: Stage; allTopicStages: Stage[] } | null = React.useMemo(() => {
+    if (!location.stageId) return null;
+    const foundStage = db.getStage(location.stageId);
+    if (!foundStage) return null;
+    const topicStages = db.getStages(foundStage.topicId).filter(s => s.published);
+    return {
+      stage: foundStage,
+      allTopicStages: topicStages.length > 0 ? topicStages : [foundStage],
+    };
+  }, [location.stageId]);
+
+  const setActiveTab = (tab: 'units' | 'unit-detail' | 'overview' | 'achievements') => {
+    navigate({
+      page: courseId === 'cpp' ? 'course-cpp' : 'course-c',
+      courseId,
+      courseTab: tab,
+      unitId: tab === 'unit-detail' ? selectedUnitId : undefined,
+    });
+  };
+
+  // Validate explicitly requested unitId
+  const explicitUnitId = location.unitId || initialUnitId;
+  if (explicitUnitId && !units.some(u => u.id === explicitUnitId)) {
+    return <NotFoundView invalidPath={explicitUnitId} />;
+  }
+
   // Find currently selected unit
   const selectedUnit = units.find(u => u.id === selectedUnitId) || units[0];
 
   const handleSelectUnit = (unitId: string, openInNewBrowserTab: boolean = false) => {
-    setSelectedUnitId(unitId);
     if (openInNewBrowserTab) {
-      const url = `${window.location.origin}${window.location.pathname}?course=${courseId}&unit=${unitId}`;
+      const url = `${window.location.origin}/?page=${courseId === 'cpp' ? 'course-cpp' : 'course-c'}&tab=unit-detail&unit=${unitId}`;
       window.open(url, '_blank');
       return;
     }
-    // Switch to unit-detail tab for focused mobile viewing & desktop sync
-    setActiveTab('unit-detail');
+    navigate({
+      page: courseId === 'cpp' ? 'course-cpp' : 'course-c',
+      courseId,
+      courseTab: 'unit-detail',
+      unitId,
+    });
   };
 
   const handleOpenUnitInNewTab = (unitId: string) => {
-    const url = `${window.location.origin}${window.location.pathname}?course=${courseId}&unit=${unitId}`;
+    const url = `${window.location.origin}/?page=${courseId === 'cpp' ? 'course-cpp' : 'course-c'}&tab=unit-detail&unit=${unitId}`;
     window.open(url, '_blank');
   };
 
@@ -107,24 +128,16 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
         
         {/* Top Navigation Header for Full Second Page */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-navy-800">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => {
-                setActiveTab('units');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 hover:bg-slate-50 dark:hover:bg-navy-800 text-xs sm:text-sm font-bold text-navy-950 dark:text-white shadow-soft-sm transition-all group"
-            >
-              <ChevronLeft className="w-4 h-4 text-teal-600 dark:text-teal-400 group-hover:-translate-x-0.5 transition-transform" />
-              <span>Back to All Units</span>
-            </button>
-
-            <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">|</span>
-
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden sm:inline">
-              {course.title} &gt; Unit {selectedUnit.unitNumber}
-            </span>
-          </div>
+          <BackButton
+            onClick={() =>
+              goBack({
+                page: courseId === 'cpp' ? 'course-cpp' : 'course-c',
+                courseId,
+                courseTab: 'units',
+              })
+            }
+            contextText={`${course.title} > Unit ${selectedUnit.unitNumber}`}
+          />
 
           <div className="flex items-center gap-2">
             <button
@@ -222,8 +235,16 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
                   courseId={courseId}
                   userId={userId}
                   isInitiallyExpanded={tIdx === 0}
-                  onSelectStage={(stage, allTopicStages) => {
-                    setActiveStageData({ stage, allTopicStages });
+                  onSelectStage={(stage) => {
+                    navigate(
+                      {
+                        ...location,
+                        stageId: stage.id,
+                        stageTopicId: stage.topicId,
+                        stageTab: 'concept',
+                      },
+                      { preserveScroll: true }
+                    );
                   }}
                   onOpenTopicReader={() => onOpenUnit(selectedUnit.id)}
                   onNavigate={onNavigate}
@@ -261,10 +282,7 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
           <div className="flex items-center justify-between gap-4 pt-4 border-t border-slate-200/80 dark:border-navy-800">
             {prevUnit ? (
               <button
-                onClick={() => {
-                  setSelectedUnitId(prevUnit.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => handleSelectUnit(prevUnit.id)}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-navy-800 bg-white dark:bg-navy-900 text-xs font-bold text-navy-950 dark:text-white hover:bg-slate-50 transition-all shadow-2xs"
               >
                 <ChevronLeft className="w-4 h-4 text-teal-600" />
@@ -273,10 +291,7 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
             ) : <div />}
 
             <button
-              onClick={() => {
-                setActiveTab('units');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onClick={() => setActiveTab('units')}
               className="text-xs font-bold text-teal-600 dark:text-teal-400 hover:underline"
             >
               View All Units
@@ -284,10 +299,7 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
 
             {nextUnit ? (
               <button
-                onClick={() => {
-                  setSelectedUnitId(nextUnit.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => handleSelectUnit(nextUnit.id)}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0B1528] text-white hover:bg-[#13223B] text-xs font-bold transition-all shadow-soft-sm"
               >
                 <span>Next: Unit {nextUnit.unitNumber}</span>
@@ -304,16 +316,30 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
             allStages={activeStageData.allTopicStages}
             courseId={courseId}
             userId={userId}
-            onClose={() => setActiveStageData(null)}
+            onClose={() =>
+              navigate(
+                {
+                  ...location,
+                  stageId: undefined,
+                  stageTopicId: undefined,
+                  stageTab: undefined,
+                },
+                { preserveScroll: true }
+              )
+            }
             onNavigateToStepLearn={() => {
-              setActiveStageData(null);
               onNavigate('step-learn');
             }}
             onNavigateStage={(nextStage) => {
-              setActiveStageData({
-                stage: nextStage,
-                allTopicStages: activeStageData.allTopicStages
-              });
+              navigate(
+                {
+                  ...location,
+                  stageId: nextStage.id,
+                  stageTopicId: nextStage.topicId,
+                  stageTab: 'concept',
+                },
+                { preserveScroll: true }
+              );
             }}
             onProgressUpdated={() => {
               setRefreshKey(prev => prev + 1);
@@ -330,6 +356,11 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
   // =========================================================================
   return (
     <div className="max-w-[1520px] w-full max-w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 sm:space-y-6 overflow-x-hidden animate-in fade-in duration-200">
+      
+      {/* Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton contextText={`Academy > ${course.title}`} />
+      </div>
       
       {/* =========================================================================
           1. HERO BANNER (Matches Reference Mockup)
@@ -766,16 +797,30 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
           allStages={activeStageData.allTopicStages}
           courseId={courseId}
           userId={userId}
-          onClose={() => setActiveStageData(null)}
+          onClose={() =>
+            navigate(
+              {
+                ...location,
+                stageId: undefined,
+                stageTopicId: undefined,
+                stageTab: undefined,
+              },
+              { preserveScroll: true }
+            )
+          }
           onNavigateToStepLearn={() => {
-            setActiveStageData(null);
             onNavigate('step-learn');
           }}
           onNavigateStage={(nextStage) => {
-            setActiveStageData({
-              stage: nextStage,
-              allTopicStages: activeStageData.allTopicStages
-            });
+            navigate(
+              {
+                ...location,
+                stageId: nextStage.id,
+                stageTopicId: nextStage.topicId,
+                stageTab: 'concept',
+              },
+              { preserveScroll: true }
+            );
           }}
           onProgressUpdated={() => {
             setRefreshKey(prev => prev + 1);

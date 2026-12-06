@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Unit, Topic, Stage } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
+import { useNavigation } from '@/context/NavigationContext';
 import { CodeEditor } from '@/components/code-editor/CodeEditor';
 import { UnitQuizModal } from '@/components/quizzes/UnitQuizModal';
 import { TopicStageAccordion } from '@/components/stages/TopicStageAccordion';
 import { StageModalReader } from '@/components/stages/StageModalReader';
+import { BackButton } from '@/components/common/BackButton';
 import { db } from '@/services/db';
 import { 
   CheckCircle2, Circle, Bookmark, ChevronLeft, ChevronRight, 
@@ -34,13 +36,58 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
 
   const { currentUser } = useAuth();
   const userId = currentUser?.id || 'user-student-1';
+  const { location, navigate, replaceLocation, goBack } = useNavigation();
 
-  const [activeTopicId, setActiveTopicId] = useState<string>(
-    initialTopicId || unit.topics[0]?.id || ''
-  );
-  const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
-  const [activeStageData, setActiveStageData] = useState<{ stage: Stage; allTopicStages: Stage[] } | null>(null);
+  const activeTopicId = location.topicId || initialTopicId || unit.topics[0]?.id || '';
+  const isQuizModalOpen = Boolean(location.quizOpen);
   const [stageRefresh, setStageRefresh] = useState(0);
+
+  const activeStageData: { stage: Stage; allTopicStages: Stage[] } | null = React.useMemo(() => {
+    if (!location.stageId) return null;
+    const foundStage = db.getStage(location.stageId);
+    if (!foundStage) return null;
+    const topicStages = db.getStages(foundStage.topicId).filter(s => s.published);
+    return {
+      stage: foundStage,
+      allTopicStages: topicStages.length > 0 ? topicStages : [foundStage],
+    };
+  }, [location.stageId]);
+
+  const setActiveTopicId = (topicId: string) => {
+    replaceLocation({
+      ...location,
+      page: 'unit-reader',
+      courseId: unit.courseId,
+      unitId: unit.id,
+      topicId,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openQuizModal = () => {
+    navigate(
+      {
+        ...location,
+        page: 'unit-reader',
+        courseId: unit.courseId,
+        unitId: unit.id,
+        topicId: activeTopicId,
+        quizOpen: true,
+      },
+      { preserveScroll: true }
+    );
+  };
+
+  const closeQuizModal = () => {
+    goBack({
+      ...location,
+      page: 'unit-reader',
+      courseId: unit.courseId,
+      unitId: unit.id,
+      topicId: activeTopicId,
+      quizOpen: false,
+    });
+  };
 
   const activeTopic: Topic | undefined = unit.topics.find(t => t.id === activeTopicId) || unit.topics[0];
   const activeIndex = unit.topics.findIndex(t => t.id === activeTopicId);
@@ -59,17 +106,15 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
   const handleNext = () => {
     if (activeIndex < unit.topics.length - 1) {
       setActiveTopicId(unit.topics[activeIndex + 1].id);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       // Last topic reached: open quiz modal!
-      setIsQuizModalOpen(true);
+      openQuizModal();
     }
   };
 
   const handlePrev = () => {
     if (activeIndex > 0) {
       setActiveTopicId(unit.topics[activeIndex - 1].id);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -80,16 +125,25 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
   }
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start max-w-7xl w-full max-w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 overflow-x-hidden">
+    <div className="max-w-7xl w-full max-w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 overflow-x-hidden">
+      {/* Consistent Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton
+          onClick={onNavigateBack}
+          contextText={`${unit.courseId.toUpperCase()} > Unit ${unit.unitNumber} > ${activeTopic.title}`}
+        />
+      </div>
+
+      <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start w-full">
       
       {/* Left Sidebar: Topics Navigation List */}
       <aside className="w-full lg:w-80 flex-shrink-0 bg-white dark:bg-navy-900 rounded-2xl border border-navy-100 dark:border-navy-800 p-5 shadow-soft lg:sticky lg:top-20">
         <button
           onClick={onNavigateBack}
-          className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-teal-600 transition-colors mb-4"
+          className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-emerald-700 dark:hover:text-teal-400 transition-colors mb-4"
         >
           <ChevronLeft className="w-4 h-4" />
-          <span>Back to Course Units</span>
+          <span>Back to Unit Topics</span>
         </button>
 
         <div className="border-b border-navy-100 dark:border-navy-800 pb-3 mb-4">
@@ -110,10 +164,7 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
             return (
               <button
                 key={t.id}
-                onClick={() => {
-                  setActiveTopicId(t.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => setActiveTopicId(t.id)}
                 className={`w-full text-left p-3 rounded-xl transition-all flex items-start gap-2.5 text-xs ${
                   isActive
                     ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 font-semibold border border-teal-200 dark:border-teal-800'
@@ -138,7 +189,7 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
         {unitQuiz && (
           <div className="mt-6 pt-4 border-t border-navy-100 dark:border-navy-800">
             <button
-              onClick={() => setIsQuizModalOpen(true)}
+              onClick={openQuizModal}
               className="w-full p-3.5 rounded-xl bg-gradient-to-r from-teal-500/10 to-coral-500/10 border border-teal-200/50 dark:border-teal-800/50 hover:border-teal-400 text-left transition-all flex items-center justify-between group"
             >
               <div className="flex items-center gap-2.5">
@@ -219,8 +270,20 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
             courseId={unit.courseId}
             userId={userId}
             isInitiallyExpanded={true}
-            onSelectStage={(stage, allTopicStages) => {
-              setActiveStageData({ stage, allTopicStages });
+            onSelectStage={(stage) => {
+              navigate(
+                {
+                  ...location,
+                  page: 'unit-reader',
+                  courseId: unit.courseId,
+                  unitId: unit.id,
+                  topicId: activeTopic.id,
+                  stageId: stage.id,
+                  stageTopicId: stage.topicId,
+                  stageTab: 'concept',
+                },
+                { preserveScroll: true }
+              );
             }}
           />
         </div>
@@ -371,12 +434,14 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
         </div>
       </main>
 
+      </div>
+
       {/* Unit Quiz Modal */}
       {unitQuiz && (
         <UnitQuizModal
           quiz={unitQuiz}
           isOpen={isQuizModalOpen}
-          onClose={() => setIsQuizModalOpen(false)}
+          onClose={closeQuizModal}
         />
       )}
 
@@ -387,12 +452,27 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
           allStages={activeStageData.allTopicStages}
           courseId={unit.courseId}
           userId={userId}
-          onClose={() => setActiveStageData(null)}
+          onClose={() =>
+            navigate(
+              {
+                ...location,
+                stageId: undefined,
+                stageTopicId: undefined,
+                stageTab: undefined,
+              },
+              { preserveScroll: true }
+            )
+          }
           onNavigateStage={(nextStage) => {
-            setActiveStageData({
-              stage: nextStage,
-              allTopicStages: activeStageData.allTopicStages
-            });
+            navigate(
+              {
+                ...location,
+                stageId: nextStage.id,
+                stageTopicId: nextStage.topicId,
+                stageTab: 'concept',
+              },
+              { preserveScroll: true }
+            );
           }}
           onProgressUpdated={() => {
             setStageRefresh(prev => prev + 1);

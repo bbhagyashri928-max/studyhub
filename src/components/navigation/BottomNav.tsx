@@ -1,8 +1,9 @@
 import React from 'react';
 import { 
-  Trophy, BookOpen, Home, BarChart3, User, Sparkles
+  Trophy, BookOpen, Home, BarChart3, User
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useNavigation } from '@/context/NavigationContext';
 
 interface BottomNavProps {
   currentRoute: string;
@@ -11,15 +12,17 @@ interface BottomNavProps {
 
 export const BottomNav: React.FC<BottomNavProps> = ({ currentRoute, onNavigate }) => {
   const { isAdmin } = useAuth();
+  const { location, lastCourseId } = useNavigation();
 
   // Helper to determine if an option is active
   const isLeaderboardActive = currentRoute === 'leaderboard';
   const isCourseActive = 
     currentRoute === 'course-c' || 
     currentRoute === 'course-cpp' || 
-    currentRoute === 'courses' || 
     currentRoute === 'unit-reader' ||
-    currentRoute === 'practical-lab';
+    currentRoute === 'practical-lab' ||
+    currentRoute === 'c-game' ||
+    currentRoute === 'cpp-game';
   const isHomeActive = currentRoute === 'dashboard' || currentRoute === 'admin-overview';
   const isReportActive = currentRoute === 'progress' || currentRoute === 'admin-analytics';
   const isProfileActive = currentRoute === 'profile';
@@ -27,12 +30,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentRoute, onNavigate }
   // Navigation handlers
   const handleLeaderboard = () => onNavigate('leaderboard');
   const handleCourse = () => {
-    // If currently on cpp, retain cpp, otherwise default to course-c
-    if (currentRoute === 'course-cpp') {
-      onNavigate('course-cpp');
-    } else {
-      onNavigate('course-c');
-    }
+    // Preserve active C vs C++ context rather than jumping back to C from C++
+    const activeCourse = location.courseId || lastCourseId;
+    onNavigate(activeCourse === 'cpp' ? 'course-cpp' : 'course-c');
   };
   const handleHome = () => onNavigate(isAdmin ? 'admin-overview' : 'dashboard');
   const handleReport = () => onNavigate(isAdmin ? 'admin-analytics' : 'progress');

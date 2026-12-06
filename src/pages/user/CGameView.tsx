@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { C_GAME_STEPS, C_GAME_WORLDS, GameStep } from '@/courses/c/gameData';
+import { C_GAME_STEPS, C_GAME_WORLDS } from '@/courses/c/gameData';
+import { useNavigation } from '@/context/NavigationContext';
+import { BackButton } from '@/components/common/BackButton';
 import confetti from 'canvas-confetti';
 import { 
   Gamepad2, Trophy, Flame, Heart, Star, Sparkles, CheckCircle2, 
@@ -23,7 +25,9 @@ interface PlayerGameState {
 
 const STORAGE_KEY = 'codeviva_c_game_state_v1';
 
-export const CGameView: React.FC<CGameViewProps> = ({ onNavigateToCourse, onNavigateToUnit }) => {
+export const CGameView: React.FC<CGameViewProps> = ({ onNavigateToCourse }) => {
+  const { location, navigate, replaceLocation, goBack } = useNavigation();
+
   // Load saved game progress
   const [gameState, setGameState] = useState<PlayerGameState>(() => {
     try {
@@ -42,8 +46,20 @@ export const CGameView: React.FC<CGameViewProps> = ({ onNavigateToCourse, onNavi
     };
   });
 
-  const [activeStepId, setActiveStepId] = useState<number | null>(null);
-  const [selectedWorld, setSelectedWorld] = useState<number>(1);
+  const activeStepId = typeof location.gameStepId === 'number' ? location.gameStepId : null;
+  const selectedWorld = typeof location.gameWorld === 'number' ? location.gameWorld : 1;
+
+  const setSelectedWorld = (world: number) => {
+    replaceLocation({ ...location, page: 'c-game', courseId: 'c', gameWorld: world });
+  };
+
+  const setActiveStepId = (stepId: number | null) => {
+    if (stepId === null) {
+      goBack({ page: 'c-game', courseId: 'c', gameWorld: selectedWorld });
+    } else {
+      navigate({ page: 'c-game', courseId: 'c', gameWorld: selectedWorld, gameStepId: stepId });
+    }
+  };
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [userOrder, setUserOrder] = useState<number[]>([]);
   const [isAnswerChecked, setIsAnswerChecked] = useState(false);
@@ -142,9 +158,13 @@ export const CGameView: React.FC<CGameViewProps> = ({ onNavigateToCourse, onNavi
     if (!activeStep) return;
     if (activeStep.id < 25) {
       const nextId = activeStep.id + 1;
-      setActiveStepId(nextId);
       const nextStep = C_GAME_STEPS.find(s => s.id === nextId);
-      if (nextStep) setSelectedWorld(nextStep.world);
+      navigate({
+        page: 'c-game',
+        courseId: 'c',
+        gameWorld: nextStep ? nextStep.world : selectedWorld,
+        gameStepId: nextId,
+      });
     } else {
       setActiveStepId(null);
     }
@@ -164,8 +184,13 @@ export const CGameView: React.FC<CGameViewProps> = ({ onNavigateToCourse, onNavi
   const progressPercent = Math.round((totalCompleted / 25) * 100);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in duration-200">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-in fade-in duration-200">
       
+      {/* Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton contextText="C Programming > Game Quest" />
+      </div>
+
       {/* Top Game Hero & Stats HUD */}
       <div className="bg-gradient-to-r from-navy-900 via-navy-800 to-teal-950 rounded-3xl p-6 sm:p-8 text-white border border-teal-800/40 shadow-soft-lg">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -289,13 +314,7 @@ export const CGameView: React.FC<CGameViewProps> = ({ onNavigateToCourse, onNavi
           
           {/* Header Controls */}
           <div className="flex items-center justify-between pb-4 border-b border-navy-100 dark:border-navy-800">
-            <button
-              onClick={() => setActiveStepId(null)}
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-teal-600 transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Back to Level Map</span>
-            </button>
+            <BackButton onClick={() => setActiveStepId(null)} />
 
             <div className="flex items-center gap-3">
               <span className="text-xs font-bold px-3 py-1 rounded-full bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/60">

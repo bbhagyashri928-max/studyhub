@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Topic, Stage, CourseId } from '@/types';
 import { db } from '@/services/db';
+import { useNavigation } from '@/context/NavigationContext';
 import { getStageGameInfo } from '@/components/games/ConceptGameHub';
 import { 
   ChevronRight, ChevronDown, Check, Lock, Sparkles, Circle, Gamepad2 
@@ -22,10 +23,18 @@ export const TopicStageAccordion: React.FC<TopicStageAccordionProps> = ({
   userId,
   isInitiallyExpanded = false,
   onSelectStage,
-  onOpenTopicReader,
-  onNavigate
 }) => {
-  const [isExpanded, setIsExpanded] = useState<boolean>(isInitiallyExpanded);
+  const { getPageState, setPageState } = useNavigation();
+  const accordionKey = `accordion_${courseId}_${topic.id}`;
+  const [isExpanded, setIsExpanded] = useState<boolean>(() =>
+    getPageState<boolean>(accordionKey, isInitiallyExpanded)
+  );
+
+  const toggleExpanded = () => {
+    const next = !isExpanded;
+    setIsExpanded(next);
+    setPageState<boolean>(accordionKey, next);
+  };
 
   // Load stages from db
   const stages = db.getStages(topic.id).filter(s => s.published);
@@ -39,7 +48,7 @@ export const TopicStageAccordion: React.FC<TopicStageAccordionProps> = ({
       
       {/* Accordion Header Row (Matches Reference Mockup) */}
       <div 
-        onClick={() => setIsExpanded(!isExpanded)}
+        onClick={toggleExpanded}
         className="w-full px-3.5 sm:px-6 py-3 sm:py-3.5 flex items-center justify-between cursor-pointer select-none hover:bg-slate-50/80 dark:hover:bg-navy-900/60 transition-colors group"
       >
         <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">

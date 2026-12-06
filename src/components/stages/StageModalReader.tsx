@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Stage, CourseId } from '@/types';
 import { db } from '@/services/db';
+import { useNavigation } from '@/context/NavigationContext';
 import confetti from 'canvas-confetti';
 import { ConceptGameHub, getStageGameInfo } from '@/components/games/ConceptGameHub';
 import { HandsOnCodeLab } from '@/components/games/HandsOnCodeLab';
 import { InteractiveOperatorLab } from '@/components/code-editor/InteractiveOperatorLab';
 import { MockExamRunner } from '@/components/stages/MockExamRunner';
+import { BackButton } from '@/components/common/BackButton';
 import {
   X, CheckCircle2, ChevronLeft, ChevronRight, BookOpen,
   Code2, Terminal, Lightbulb, AlertCircle, Sparkles, Check,
@@ -34,7 +36,11 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
   onProgressUpdated,
   onNavigateToStepLearn
 }) => {
-  const [activeTab, setActiveTab] = useState<'concept' | 'exam' | 'game' | 'lab' | 'mock'>('concept');
+  const { location, replaceLocation, goBack } = useNavigation();
+  const activeTab = location.stageTab || 'concept';
+  const setActiveTab = (tab: 'concept' | 'exam' | 'game' | 'lab' | 'mock') => {
+    replaceLocation({ ...location, stageTab: tab }, { preserveScroll: true });
+  };
   const [selectedQuizOption, setSelectedQuizOption] = useState<number | null>(null);
   const [isQuizSubmitted, setIsQuizSubmitted] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -91,13 +97,17 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
       <div className="bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-soft-lg overflow-hidden animate-in zoom-in-95 duration-150">
 
         {/* Top Header Bar */}
-        <div className="px-6 py-4 border-b border-navy-100 dark:border-navy-800 flex items-center justify-between bg-slate-50/50 dark:bg-navy-950/60">
-          <div className="flex items-center gap-3">
+        <div className="px-4 sm:px-6 py-3.5 border-b border-navy-100 dark:border-navy-800 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-navy-950/60">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <BackButton
+              onClick={() => goBack()}
+              className="flex-shrink-0"
+            />
             <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/30">
               Stage {stage.stageNumber} of {sortedStages.length}
             </span>
             {isCompleted && (
-              <span className="flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+              <span className="hidden sm:flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Completed
               </span>

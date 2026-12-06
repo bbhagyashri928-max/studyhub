@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { useProgress } from '@/context/ProgressContext';
+import { useNavigation } from '@/context/NavigationContext';
+import { db } from '@/services/db';
+import { BackButton } from '@/components/common/BackButton';
 import { Bookmark as BookmarkIcon, BookOpen, Terminal, Trash2, ArrowRight } from 'lucide-react';
 
 interface BookmarksProps {
@@ -8,7 +11,15 @@ interface BookmarksProps {
 
 export const Bookmarks: React.FC<BookmarksProps> = ({ onNavigate }) => {
   const { bookmarks, toggleBookmark } = useProgress();
-  const [filterType, setFilterType] = useState<'all' | 'topic' | 'practical'>('all');
+  const { getPageState, setPageState } = useNavigation();
+  const [filterType, setFilterType] = useState<'all' | 'topic' | 'practical'>(() =>
+    getPageState<'all' | 'topic' | 'practical'>('bookmarks_filter', 'all')
+  );
+
+  const handleSetFilter = (type: 'all' | 'topic' | 'practical') => {
+    setFilterType(type);
+    setPageState('bookmarks_filter', type);
+  };
 
   const filteredBookmarks = bookmarks.filter(b => {
     if (filterType === 'all') return true;
@@ -16,8 +27,13 @@ export const Bookmarks: React.FC<BookmarksProps> = ({ onNavigate }) => {
   });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 animate-in fade-in duration-200">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 animate-in fade-in duration-200">
       
+      {/* Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton contextText="Saved Bookmarks" />
+      </div>
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-navy-100 dark:border-navy-800">
         <div>
@@ -38,7 +54,7 @@ export const Bookmarks: React.FC<BookmarksProps> = ({ onNavigate }) => {
         {/* Filter Pills */}
         <div className="flex p-1 rounded-xl bg-ivory-100 dark:bg-navy-900 border border-navy-100 dark:border-navy-800 self-start sm:self-auto">
           <button
-            onClick={() => setFilterType('all')}
+            onClick={() => handleSetFilter('all')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               filterType === 'all'
                 ? 'bg-navy-900 dark:bg-teal-500 text-white dark:text-navy-950 shadow-sm'
@@ -48,7 +64,7 @@ export const Bookmarks: React.FC<BookmarksProps> = ({ onNavigate }) => {
             All ({bookmarks.length})
           </button>
           <button
-            onClick={() => setFilterType('topic')}
+            onClick={() => handleSetFilter('topic')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               filterType === 'topic'
                 ? 'bg-navy-900 dark:bg-teal-500 text-white dark:text-navy-950 shadow-sm'
@@ -58,7 +74,7 @@ export const Bookmarks: React.FC<BookmarksProps> = ({ onNavigate }) => {
             Topics ({bookmarks.filter(b => b.type === 'topic').length})
           </button>
           <button
-            onClick={() => setFilterType('practical')}
+            onClick={() => handleSetFilter('practical')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               filterType === 'practical'
                 ? 'bg-navy-900 dark:bg-teal-500 text-white dark:text-navy-950 shadow-sm'
@@ -116,9 +132,14 @@ export const Bookmarks: React.FC<BookmarksProps> = ({ onNavigate }) => {
                 <button
                   onClick={() => {
                     if (bm.type === 'topic') {
-                      onNavigate(`course-${bm.courseId}`);
+                      const found = db.getTopic(bm.itemId);
+                      if (found) {
+                        onNavigate(`/courses/${bm.courseId}/unit/${found.unit.id}?topic=${found.topic.id}`);
+                      } else {
+                        onNavigate(`course-${bm.courseId}`);
+                      }
                     } else {
-                      onNavigate(`practical-lab?course=${bm.courseId}`);
+                      onNavigate(`practical-lab?course=${bm.courseId}&program=${bm.itemId}`);
                     }
                   }}
                   className="flex items-center gap-1.5 text-xs font-bold text-teal-600 dark:text-teal-400 hover:underline"

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { CPP_GAME_STEPS, CPP_GAME_WORLDS, CppGameStep } from '@/courses/cpp/gameData';
+import { CPP_GAME_STEPS, CPP_GAME_WORLDS } from '@/courses/cpp/gameData';
+import { useNavigation } from '@/context/NavigationContext';
+import { BackButton } from '@/components/common/BackButton';
 import confetti from 'canvas-confetti';
 import { 
   Gamepad2, Trophy, Flame, Heart, Star, Sparkles, CheckCircle2, 
@@ -23,7 +25,9 @@ interface PlayerGameState {
 
 const STORAGE_KEY = 'codeviva_cpp_game_state_v1';
 
-export const CppGameView: React.FC<CppGameViewProps> = ({ onNavigateToCourse, onNavigateToUnit }) => {
+export const CppGameView: React.FC<CppGameViewProps> = () => {
+  const { location, navigate, replaceLocation, goBack } = useNavigation();
+
   // Load saved game progress
   const [gameState, setGameState] = useState<PlayerGameState>(() => {
     try {
@@ -42,8 +46,20 @@ export const CppGameView: React.FC<CppGameViewProps> = ({ onNavigateToCourse, on
     };
   });
 
-  const [activeStepId, setActiveStepId] = useState<number | null>(null);
-  const [selectedWorld, setSelectedWorld] = useState<number>(1);
+  const activeStepId = typeof location.gameStepId === 'number' ? location.gameStepId : null;
+  const selectedWorld = typeof location.gameWorld === 'number' ? location.gameWorld : 1;
+
+  const setSelectedWorld = (world: number) => {
+    replaceLocation({ ...location, page: 'cpp-game', courseId: 'cpp', gameWorld: world });
+  };
+
+  const setActiveStepId = (stepId: number | null) => {
+    if (stepId === null) {
+      goBack({ page: 'cpp-game', courseId: 'cpp', gameWorld: selectedWorld });
+    } else {
+      navigate({ page: 'cpp-game', courseId: 'cpp', gameWorld: selectedWorld, gameStepId: stepId });
+    }
+  };
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [userOrder, setUserOrder] = useState<number[]>([]);
   const [isAnswerChecked, setIsAnswerChecked] = useState(false);
@@ -138,9 +154,13 @@ export const CppGameView: React.FC<CppGameViewProps> = ({ onNavigateToCourse, on
     if (!activeStep) return;
     if (activeStep.id < 25) {
       const nextId = activeStep.id + 1;
-      setActiveStepId(nextId);
       const nextStep = CPP_GAME_STEPS.find(s => s.id === nextId);
-      if (nextStep) setSelectedWorld(nextStep.world);
+      navigate({
+        page: 'cpp-game',
+        courseId: 'cpp',
+        gameWorld: nextStep ? nextStep.world : selectedWorld,
+        gameStepId: nextId,
+      });
     } else {
       setActiveStepId(null);
     }
@@ -160,8 +180,13 @@ export const CppGameView: React.FC<CppGameViewProps> = ({ onNavigateToCourse, on
   const progressPercent = Math.round((totalCompleted / 25) * 100);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in duration-200">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-in fade-in duration-200">
       
+      {/* Top Back Navigation Bar */}
+      <div className="flex items-center justify-between">
+        <BackButton contextText="C++ Programming > Object-Oriented Citadel" />
+      </div>
+
       {/* Top Game Hero & Stats HUD */}
       <div className="bg-gradient-to-r from-navy-900 via-indigo-950 to-purple-950 rounded-3xl p-6 sm:p-8 text-white border border-purple-800/40 shadow-soft-lg">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -357,19 +382,20 @@ export const CppGameView: React.FC<CppGameViewProps> = ({ onNavigateToCourse, on
           <div className="bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 rounded-3xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-soft-lg overflow-hidden animate-in zoom-in-95 duration-150">
             
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-navy-100 dark:border-navy-800 flex items-center justify-between bg-slate-50/50 dark:bg-navy-950/60">
-              <div className="flex items-center gap-3">
-                <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30">
+            <div className="px-4 sm:px-6 py-3.5 border-b border-navy-100 dark:border-navy-800 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-navy-950/60">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <BackButton onClick={() => setActiveStepId(null)} />
+                <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 flex-shrink-0">
                   Step {activeStep.id} of 25
                 </span>
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold truncate hidden sm:inline">
                   {activeStep.worldTitle}
                 </span>
               </div>
 
               <button
                 onClick={() => setActiveStepId(null)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-navy-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-navy-800"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-navy-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-navy-800 flex-shrink-0"
               >
                 ✕
               </button>
