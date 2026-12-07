@@ -6,7 +6,20 @@ import { hashCredential } from './auth.mjs';
 let dbInstance = null;
 
 export function getDataDir() {
-  return path.resolve(process.cwd(), 'data');
+  return process.env.CODEVIVA_DATA_DIR
+    ? path.resolve(process.env.CODEVIVA_DATA_DIR)
+    : path.resolve(process.cwd(), 'data');
+}
+
+export function resetDatabaseForTests() {
+  if (dbInstance) {
+    try {
+      dbInstance.close();
+    } catch {
+      // ignore close errors
+    }
+    dbInstance = null;
+  }
 }
 
 export function getDatabase() {
@@ -89,6 +102,82 @@ export function getDatabase() {
       completed_at TEXT NOT NULL,
       FOREIGN KEY (user_id) REFERENCES students(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS stage_progress (
+      user_id TEXT NOT NULL,
+      course_id TEXT NOT NULL CHECK(course_id IN ('c', 'cpp')),
+      unit_id TEXT NOT NULL,
+      topic_id TEXT NOT NULL,
+      stage_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'UNLOCKED' CHECK(status IN ('LOCKED', 'UNLOCKED', 'IN_PROGRESS', 'COMPLETED')),
+      completed_sections TEXT NOT NULL DEFAULT '[]',
+      boss_score INTEGER NOT NULL DEFAULT 0,
+      boss_max_score INTEGER NOT NULL DEFAULT 0,
+      attempts_count INTEGER NOT NULL DEFAULT 0,
+      xp_earned INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, course_id, stage_id),
+      FOREIGN KEY (user_id) REFERENCES students(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_stage_progress_user_unit
+      ON stage_progress (user_id, unit_id);
+
+    CREATE TABLE IF NOT EXISTS xp_transactions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      course_id TEXT NOT NULL CHECK(course_id IN ('c', 'cpp')),
+      unit_id TEXT NOT NULL,
+      stage_id TEXT NOT NULL,
+      activity_key TEXT NOT NULL CHECK(activity_key IN ('concept', 'activity', 'practice', 'exam', 'boss', 'topic_bonus', 'unit_bonus')),
+      xp_amount INTEGER NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES students(id) ON DELETE CASCADE
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_xp_transactions_unique
+      ON xp_transactions (user_id, stage_id, activity_key);
+
+    CREATE TABLE IF NOT EXISTS student_badges (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      badge_code TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      icon TEXT NOT NULL DEFAULT '🏆',
+      earned_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES students(id) ON DELETE CASCADE
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_student_badges_unique
+      ON student_badges (user_id, badge_code);
+
+    CREATE TABLE IF NOT EXISTS stage_configs (
+      stage_id TEXT PRIMARY KEY,
+      topic_id TEXT NOT NULL,
+      unit_id TEXT NOT NULL,
+      course_id TEXT NOT NULL CHECK(course_id IN ('c', 'cpp')),
+      stage_number INTEGER NOT NULL DEFAULT 1,
+      title TEXT NOT NULL DEFAULT '',
+      subtitle TEXT NOT NULL DEFAULT '',
+      passing_percent INTEGER NOT NULL DEFAULT 60,
+      xp_per_stage INTEGER NOT NULL DEFAULT 100,
+      published INTEGER NOT NULL DEFAULT 1,
+      force_unlocked INTEGER NOT NULL DEFAULT 0,
+      custom_payload TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS learning_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    INSERT OR IGNORE INTO learning_settings (key, value, updated_at)
+    VALUES ('stage_lock', '{"sequentialLockEnabled":true}', datetime('now'));
   `);
 
   seedDefaultAdmin(db);

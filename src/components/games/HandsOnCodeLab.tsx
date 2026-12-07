@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Terminal, Play, RotateCcw, CheckCircle2, Sparkles, Copy, Check } from 'lucide-react';
+import { compilerService } from '@/services/compiler';
 import confetti from 'canvas-confetti';
 
 interface HandsOnCodeLabProps {
@@ -27,34 +28,31 @@ export const HandsOnCodeLab: React.FC<HandsOnCodeLabProps> = ({
     { id: 3, title: 'Experiment 3: Edge Case Test', instruction: 'Test the logic with edge cases like 0, negative values, or boundary values.' },
   ];
 
-  const handleRunCode = () => {
+  const handleRunCode = async () => {
     setIsRunning(true);
-    setTimeout(() => {
-      setIsRunning(false);
-      // Simulate intelligent execution output based on user's code
-      let simulatedOutput = '';
-      if (code.includes('printf') || code.includes('cout')) {
-        // Simple extraction or output simulation
-        const lines = code.split('\n');
-        const printLines = lines.filter(l => l.includes('printf(') || l.includes('cout <<'));
-        if (printLines.length > 0) {
-          simulatedOutput = printLines.map(l => {
-            const match = l.match(/"([^"]+)"/);
-            return match ? match[1].replace(/\\n/g, '') : 'Program executed successfully.';
-          }).join('\n');
-        } else {
-          simulatedOutput = 'Program executed with return code 0.\n' + (expectedOutput || '');
-        }
-      } else {
-        simulatedOutput = 'Program executed successfully.\n[Process exited with return code 0]';
-      }
+    setOutput('Compiling & executing via live GCC (Judge0 CE)...');
+    const detectedLang =
+      code.includes('<iostream>') || code.includes('std::') ? 'cpp' : 'c';
+    const result = await compilerService.executeCode({
+      code,
+      language: detectedLang,
+      stdin: '',
+    });
+    setIsRunning(false);
 
-      setOutput(simulatedOutput || 'Execution completed.');
-      // Auto-unlock first experiment
-      if (!completedExperiments.includes(1)) {
-        setCompletedExperiments(prev => [...prev, 1]);
-      }
-    }, 400);
+    if (result.exitCode !== 0 || result.stderr) {
+      setOutput(
+        [result.stderr || `Exited with code ${result.exitCode}`, result.stdout]
+          .filter(Boolean)
+          .join('\n')
+      );
+      return;
+    }
+
+    setOutput(result.stdout || 'Execution completed (exit code 0).');
+    if (!completedExperiments.includes(1)) {
+      setCompletedExperiments(prev => [...prev, 1]);
+    }
   };
 
   const handleToggleExperiment = (id: number) => {

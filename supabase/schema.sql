@@ -974,3 +974,666 @@ GRANT EXECUTE ON FUNCTION public.rpc_admin_reset_student_password(TEXT, TEXT, TE
 GRANT EXECUTE ON FUNCTION public.rpc_student_get_progress(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_student_upsert_progress(TEXT, TEXT, JSONB) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_student_record_quiz_attempt(TEXT, JSONB) TO anon, authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 8. GAMIFIED UNIT 1 STAGE PROGRESS, XP TRANSACTIONS, BADGES & ADMIN CONFIGS
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.stage_progress (
+  user_id TEXT NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  course_id TEXT NOT NULL CHECK (course_id IN ('c', 'cpp')),
+  unit_id TEXT NOT NULL,
+  topic_id TEXT NOT NULL,
+  stage_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'UNLOCKED' CHECK (status IN ('LOCKED', 'UNLOCKED', 'IN_PROGRESS', 'COMPLETED')),
+  completed_sections JSONB NOT NULL DEFAULT '[]'::jsonb,
+  boss_score INTEGER NOT NULL DEFAULT 0,
+  boss_max_score INTEGER NOT NULL DEFAULT 0,
+  attempts_count INTEGER NOT NULL DEFAULT 0,
+  xp_earned INTEGER NOT NULL DEFAULT 0,
+  completed_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, course_id, stage_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_stage_progress_user_unit
+  ON public.stage_progress (user_id, unit_id);
+
+CREATE TABLE IF NOT EXISTS public.xp_transactions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  course_id TEXT NOT NULL CHECK (course_id IN ('c', 'cpp')),
+  unit_id TEXT NOT NULL,
+  stage_id TEXT NOT NULL,
+  activity_key TEXT NOT NULL CHECK (activity_key IN ('concept', 'activity', 'practice', 'exam', 'boss', 'topic_bonus', 'unit_bonus')),
+  xp_amount INTEGER NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_xp_transactions_unique
+  ON public.xp_transactions (user_id, stage_id, activity_key);
+
+CREATE INDEX IF NOT EXISTS idx_xp_transactions_user
+  ON public.xp_transactions (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.student_badges (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  badge_code TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  icon TEXT NOT NULL DEFAULT '🏆',
+  earned_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_student_badges_unique
+  ON public.student_badges (user_id, badge_code);
+
+CREATE TABLE IF NOT EXISTS public.stage_configs (
+  stage_id TEXT PRIMARY KEY,
+  topic_id TEXT NOT NULL,
+  unit_id TEXT NOT NULL,
+  course_id TEXT NOT NULL CHECK (course_id IN ('c', 'cpp')),
+  stage_number INTEGER NOT NULL DEFAULT 1,
+  title TEXT NOT NULL DEFAULT '',
+  subtitle TEXT NOT NULL DEFAULT '',
+  passing_percent INTEGER NOT NULL DEFAULT 60 CHECK (passing_percent BETWEEN 1 AND 100),
+  xp_per_stage INTEGER NOT NULL DEFAULT 100,
+  published BOOLEAN NOT NULL DEFAULT true,
+  force_unlocked BOOLEAN NOT NULL DEFAULT false,
+  custom_payload JSONB,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_stage_configs_topic
+  ON public.stage_configs (course_id, unit_id, topic_id);
+
+CREATE TABLE IF NOT EXISTS public.learning_settings (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.learning_settings (key, value)
+VALUES ('stage_lock', '{"sequentialLockEnabled": true}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+
+ALTER TABLE public.stage_progress ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.xp_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_badges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stage_configs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.learning_settings ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.rpc_student_get_gamified_state(
+  p_token TEXT,
+  p_course_id TEXT DEFAULT 'c'
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_course TEXT := CASE WHEN p_course_id = 'cpp' THEN 'cpp' ELSE 'c' END;
+  v_stage_progress JSONB;
+  v_total_xp INTEGER;
+  v_tx JSONB;
+  v_badges JSONB;
+  v_configs JSONB;
+  v_lock JSONB;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 401, 'message', 'Authentication required.');
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'userId', sp.user_id,
+    'courseId', sp.course_id,
+    'unitId', sp.unit_id,
+    'topicId', sp.topic_id,
+    'stageId', sp.stage_id,
+    'status', sp.status,
+    'completedSections', sp.completed_sections,
+    'bossScore', sp.boss_score,
+    'bossMaxScore', sp.boss_max_score,
+    'attemptsCount', sp.attempts_count,
+    'xpEarned', sp.xp_earned,
+    'completedAt', sp.completed_at,
+    'updatedAt', sp.updated_at
+  )), '[]'::jsonb)
+  INTO v_stage_progress
+  FROM public.stage_progress sp
+  WHERE sp.user_id = v_sess.user_id AND sp.course_id = v_course;
+
+  SELECT COALESCE(SUM(xp_amount), 0)::INTEGER
+  INTO v_total_xp
+  FROM public.xp_transactions
+  WHERE user_id = v_sess.user_id;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'id', x.id,
+    'courseId', x.course_id,
+    'unitId', x.unit_id,
+    'stageId', x.stage_id,
+    'activityKey', x.activity_key,
+    'xpAmount', x.xp_amount,
+    'reason', x.reason,
+    'createdAt', x.created_at
+  )), '[]'::jsonb)
+  INTO v_tx
+  FROM (
+    SELECT * FROM public.xp_transactions
+    WHERE user_id = v_sess.user_id
+    ORDER BY created_at DESC
+    LIMIT 100
+  ) x;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'id', b.id,
+    'badgeCode', b.badge_code,
+    'title', b.title,
+    'description', b.description,
+    'icon', b.icon,
+    'earnedAt', b.earned_at
+  )), '[]'::jsonb)
+  INTO v_badges
+  FROM public.student_badges b
+  WHERE b.user_id = v_sess.user_id;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'stageId', sc.stage_id,
+    'topicId', sc.topic_id,
+    'unitId', sc.unit_id,
+    'courseId', sc.course_id,
+    'stageNumber', sc.stage_number,
+    'title', sc.title,
+    'subtitle', sc.subtitle,
+    'passingPercent', sc.passing_percent,
+    'xpPerStage', sc.xp_per_stage,
+    'published', sc.published,
+    'forceUnlocked', sc.force_unlocked,
+    'customPayload', sc.custom_payload,
+    'updatedAt', sc.updated_at
+  )), '[]'::jsonb)
+  INTO v_configs
+  FROM public.stage_configs sc
+  WHERE sc.course_id = v_course;
+
+  SELECT value INTO v_lock FROM public.learning_settings WHERE key = 'stage_lock';
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'stageProgress', v_stage_progress,
+    'totalXp', v_total_xp,
+    'xpTransactions', v_tx,
+    'badges', v_badges,
+    'stageConfigs', v_configs,
+    'settings', COALESCE(v_lock, '{"sequentialLockEnabled": true}'::jsonb)
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_student_submit_stage_activity(
+  p_token TEXT,
+  p_course_id TEXT,
+  p_unit_id TEXT,
+  p_topic_id TEXT,
+  p_stage_id TEXT,
+  p_activity_key TEXT,
+  p_score INTEGER DEFAULT 0,
+  p_max_score INTEGER DEFAULT 0,
+  p_passed BOOLEAN DEFAULT true
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_course TEXT := CASE WHEN p_course_id = 'cpp' THEN 'cpp' ELSE 'c' END;
+  v_existing public.stage_progress;
+  v_sections JSONB := '[]'::jsonb;
+  v_passing INTEGER := 60;
+  v_xp_per_stage INTEGER := 100;
+  v_section_xp INTEGER := 20;
+  v_passed BOOLEAN := COALESCE(p_passed, true);
+  v_awarded INTEGER := 0;
+  v_already_claimed BOOLEAN := false;
+  v_tx_id TEXT;
+  v_new_status TEXT;
+  v_topic_completed INTEGER := 0;
+  v_unit_completed INTEGER := 0;
+  v_total_xp INTEGER := 0;
+  v_new_badges JSONB := '[]'::jsonb;
+  v_badge_id TEXT;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 401, 'message', 'Authentication required.');
+  END IF;
+
+  IF p_activity_key NOT IN ('concept', 'activity', 'practice', 'exam', 'boss') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'message', 'Invalid activity key.');
+  END IF;
+
+  IF v_sess.role <> 'STUDENT' THEN
+    RETURN jsonb_build_object(
+      'ok', true,
+      'awardedXp', 0,
+      'alreadyClaimed', true,
+      'passed', true,
+      'totalXp', 0,
+      'newBadges', '[]'::jsonb
+    );
+  END IF;
+
+  SELECT passing_percent, xp_per_stage
+  INTO v_passing, v_xp_per_stage
+  FROM public.stage_configs
+  WHERE stage_id = p_stage_id;
+
+  v_passing := COALESCE(v_passing, 60);
+  v_section_xp := GREATEST(5, COALESCE(v_xp_per_stage, 100) / 5);
+
+  IF p_activity_key = 'boss' AND COALESCE(p_max_score, 0) > 0 THEN
+    v_passed := ((p_score * 100.0) / p_max_score) >= v_passing;
+  END IF;
+
+  SELECT * INTO v_existing
+  FROM public.stage_progress
+  WHERE user_id = v_sess.user_id AND course_id = v_course AND stage_id = p_stage_id;
+
+  IF FOUND THEN
+    v_sections := COALESCE(v_existing.completed_sections, '[]'::jsonb);
+  END IF;
+
+  IF v_passed THEN
+    IF NOT (v_sections ? p_activity_key) THEN
+      v_sections := v_sections || to_jsonb(p_activity_key);
+    END IF;
+
+    v_tx_id := 'xp-' || extensions.gen_random_uuid()::TEXT;
+    INSERT INTO public.xp_transactions (
+      id, user_id, course_id, unit_id, stage_id, activity_key, xp_amount, reason
+    )
+    VALUES (
+      v_tx_id,
+      v_sess.user_id,
+      v_course,
+      p_unit_id,
+      p_stage_id,
+      p_activity_key,
+      v_section_xp,
+      'Completed ' || p_activity_key || ' in ' || p_stage_id
+    )
+    ON CONFLICT (user_id, stage_id, activity_key) DO NOTHING;
+
+    IF FOUND THEN
+      v_awarded := v_section_xp;
+      v_already_claimed := false;
+    ELSE
+      v_awarded := 0;
+      v_already_claimed := true;
+    END IF;
+  END IF;
+
+  v_new_status := CASE
+    WHEN COALESCE(v_existing.status, 'UNLOCKED') = 'COMPLETED' THEN 'COMPLETED'
+    WHEN p_activity_key = 'boss' AND v_passed THEN 'COMPLETED'
+    ELSE 'IN_PROGRESS'
+  END;
+
+  INSERT INTO public.stage_progress (
+    user_id, course_id, unit_id, topic_id, stage_id, status, completed_sections,
+    boss_score, boss_max_score, attempts_count, xp_earned, completed_at, updated_at
+  )
+  VALUES (
+    v_sess.user_id,
+    v_course,
+    p_unit_id,
+    p_topic_id,
+    p_stage_id,
+    v_new_status,
+    v_sections,
+    GREATEST(0, COALESCE(p_score, 0)),
+    GREATEST(0, COALESCE(p_max_score, 0)),
+    CASE WHEN p_activity_key = 'boss' THEN 1 ELSE 0 END,
+    v_awarded,
+    CASE WHEN v_new_status = 'COMPLETED' THEN now() ELSE NULL END,
+    now()
+  )
+  ON CONFLICT (user_id, course_id, stage_id) DO UPDATE SET
+    status = CASE
+      WHEN public.stage_progress.status = 'COMPLETED' THEN 'COMPLETED'
+      WHEN v_new_status = 'COMPLETED' THEN 'COMPLETED'
+      ELSE 'IN_PROGRESS'
+    END,
+    completed_sections = v_sections,
+    boss_score = GREATEST(public.stage_progress.boss_score, COALESCE(p_score, 0)),
+    boss_max_score = GREATEST(public.stage_progress.boss_max_score, COALESCE(p_max_score, 0)),
+    attempts_count = public.stage_progress.attempts_count + CASE WHEN p_activity_key = 'boss' THEN 1 ELSE 0 END,
+    xp_earned = public.stage_progress.xp_earned + v_awarded,
+    completed_at = COALESCE(public.stage_progress.completed_at, CASE WHEN v_new_status = 'COMPLETED' THEN now() ELSE NULL END),
+    updated_at = now()
+  RETURNING * INTO v_existing;
+
+  IF p_activity_key = 'boss' AND v_passed AND COALESCE(p_max_score, 0) > 0 THEN
+    INSERT INTO public.quiz_attempts (
+      id, user_id, quiz_id, unit_id, course_id, score, total_questions, passed
+    )
+    VALUES (
+      'qa-' || extensions.gen_random_uuid()::TEXT,
+      v_sess.user_id,
+      p_stage_id || '-boss',
+      p_unit_id,
+      v_course,
+      p_score,
+      p_max_score,
+      true
+    );
+  END IF;
+
+  IF v_new_status = 'COMPLETED' THEN
+    v_badge_id := 'bdg-' || extensions.gen_random_uuid()::TEXT;
+    INSERT INTO public.student_badges (id, user_id, badge_code, title, description, icon)
+    VALUES (
+      v_badge_id,
+      v_sess.user_id,
+      'first_stage_clear',
+      'CodeViva Pathfinder',
+      'Passed your very first interactive stage Boss Challenge!',
+      '🚀'
+    )
+    ON CONFLICT (user_id, badge_code) DO NOTHING;
+    IF FOUND THEN
+      v_new_badges := v_new_badges || jsonb_build_object('badgeCode', 'first_stage_clear', 'title', 'CodeViva Pathfinder', 'icon', '🚀');
+    END IF;
+
+    SELECT COUNT(*)::INTEGER INTO v_topic_completed
+    FROM public.stage_progress
+    WHERE user_id = v_sess.user_id AND course_id = v_course AND topic_id = p_topic_id AND status = 'COMPLETED';
+
+    IF v_topic_completed >= 6 THEN
+      v_badge_id := 'bdg-' || extensions.gen_random_uuid()::TEXT;
+      INSERT INTO public.student_badges (id, user_id, badge_code, title, description, icon)
+      VALUES (
+        v_badge_id,
+        v_sess.user_id,
+        'topic_master_' || p_topic_id,
+        'Topic Champion (' || upper(p_topic_id) || ')',
+        'Completed all 6 gamified learning stages in ' || p_topic_id || '.',
+        '🏅'
+      )
+      ON CONFLICT (user_id, badge_code) DO NOTHING;
+      IF FOUND THEN
+        v_new_badges := v_new_badges || jsonb_build_object('badgeCode', 'topic_master_' || p_topic_id, 'title', 'Topic Champion', 'icon', '🏅');
+      END IF;
+
+      INSERT INTO public.xp_transactions (
+        id, user_id, course_id, unit_id, stage_id, activity_key, xp_amount, reason
+      )
+      VALUES (
+        'xp-' || extensions.gen_random_uuid()::TEXT,
+        v_sess.user_id, v_course, p_unit_id, p_topic_id, 'topic_bonus', 50,
+        'Topic Mastery Bonus: ' || p_topic_id
+      )
+      ON CONFLICT (user_id, stage_id, activity_key) DO NOTHING;
+      IF FOUND THEN
+        v_awarded := v_awarded + 50;
+      END IF;
+    END IF;
+
+    IF p_unit_id = 'c-unit-1' THEN
+      SELECT COUNT(*)::INTEGER INTO v_unit_completed
+      FROM public.stage_progress
+      WHERE user_id = v_sess.user_id AND course_id = 'c' AND unit_id = 'c-unit-1' AND status = 'COMPLETED';
+
+      IF v_unit_completed >= 30 THEN
+        INSERT INTO public.student_badges (id, user_id, badge_code, title, description, icon)
+        VALUES (
+          'bdg-' || extensions.gen_random_uuid()::TEXT,
+          v_sess.user_id,
+          'unit1_certificate',
+          'Unit 1 Master Certificate',
+          'Conquered all 5 Topics and 30 Stages of Unit 1: Program Planning & C Programming!',
+          '🎓'
+        )
+        ON CONFLICT (user_id, badge_code) DO NOTHING;
+        IF FOUND THEN
+          v_new_badges := v_new_badges || jsonb_build_object('badgeCode', 'unit1_certificate', 'title', 'Unit 1 Master Certificate', 'icon', '🎓');
+        END IF;
+
+        INSERT INTO public.xp_transactions (
+          id, user_id, course_id, unit_id, stage_id, activity_key, xp_amount, reason
+        )
+        VALUES (
+          'xp-' || extensions.gen_random_uuid()::TEXT,
+          v_sess.user_id, 'c', 'c-unit-1', 'c-unit-1', 'unit_bonus', 200,
+          'Unit 1 Championship Graduation Bonus'
+        )
+        ON CONFLICT (user_id, stage_id, activity_key) DO NOTHING;
+        IF FOUND THEN
+          v_awarded := v_awarded + 200;
+        END IF;
+      END IF;
+    END IF;
+  END IF;
+
+  SELECT COALESCE(SUM(xp_amount), 0)::INTEGER INTO v_total_xp
+  FROM public.xp_transactions WHERE user_id = v_sess.user_id;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'passed', v_passed,
+    'awardedXp', v_awarded,
+    'alreadyClaimed', v_already_claimed,
+    'totalXp', v_total_xp,
+    'newBadges', v_new_badges,
+    'stageProgress', jsonb_build_object(
+      'userId', v_existing.user_id,
+      'courseId', v_existing.course_id,
+      'unitId', v_existing.unit_id,
+      'topicId', v_existing.topic_id,
+      'stageId', v_existing.stage_id,
+      'status', v_existing.status,
+      'completedSections', v_existing.completed_sections,
+      'bossScore', v_existing.boss_score,
+      'bossMaxScore', v_existing.boss_max_score,
+      'attemptsCount', v_existing.attempts_count,
+      'xpEarned', v_existing.xp_earned,
+      'completedAt', v_existing.completed_at,
+      'updatedAt', v_existing.updated_at
+    )
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_get_leaderboard(
+  p_token TEXT,
+  p_limit INTEGER DEFAULT 25
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_entries JSONB;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 401, 'message', 'Authentication required.');
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb)
+  INTO v_entries
+  FROM (
+    SELECT
+      s.id,
+      s.full_name AS "fullName",
+      s.roll_number AS "studentId",
+      COALESCE(s.avatar_url, '') AS "avatarUrl",
+      COALESCE(s.streak_days, 1) AS "streakDays",
+      COALESCE((SELECT SUM(x.xp_amount) FROM public.xp_transactions x WHERE x.user_id = s.id), 0)::INTEGER AS xp,
+      COALESCE((SELECT COUNT(*) FROM public.stage_progress sp WHERE sp.user_id = s.id AND sp.status = 'COMPLETED'), 0)::INTEGER AS "completedStages",
+      COALESCE((SELECT COUNT(*) FROM public.student_badges sb WHERE sb.user_id = s.id), 0)::INTEGER AS "badgesCount",
+      (s.id = v_sess.user_id) AS "isCurrentUser"
+    FROM public.students s
+    WHERE s.status = 'ACTIVE'
+    ORDER BY xp DESC, "completedStages" DESC, "streakDays" DESC, s.created_at ASC
+    LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 25), 100))
+  ) t;
+
+  RETURN jsonb_build_object('ok', true, 'entries', v_entries);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_admin_upsert_stage_config(
+  p_token TEXT,
+  p_config JSONB
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_stage_id TEXT := trim(COALESCE(p_config->>'stageId', ''));
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND OR v_sess.role <> 'ADMIN' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'message', 'Administrator privileges required.');
+  END IF;
+
+  IF v_stage_id = '' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'message', 'stageId is required.');
+  END IF;
+
+  INSERT INTO public.stage_configs (
+    stage_id, topic_id, unit_id, course_id, stage_number, title, subtitle,
+    passing_percent, xp_per_stage, published, force_unlocked, custom_payload, updated_at
+  )
+  VALUES (
+    v_stage_id,
+    COALESCE(p_config->>'topicId', ''),
+    COALESCE(p_config->>'unitId', 'c-unit-1'),
+    CASE WHEN p_config->>'courseId' = 'cpp' THEN 'cpp' ELSE 'c' END,
+    GREATEST(1, COALESCE((p_config->>'stageNumber')::INTEGER, 1)),
+    COALESCE(p_config->>'title', ''),
+    COALESCE(p_config->>'subtitle', ''),
+    LEAST(100, GREATEST(1, COALESCE((p_config->>'passingPercent')::INTEGER, 60))),
+    GREATEST(10, COALESCE((p_config->>'xpPerStage')::INTEGER, 100)),
+    COALESCE((p_config->>'published')::BOOLEAN, true),
+    COALESCE((p_config->>'forceUnlocked')::BOOLEAN, false),
+    p_config->'customPayload',
+    now()
+  )
+  ON CONFLICT (stage_id) DO UPDATE SET
+    title = COALESCE(NULLIF(excluded.title, ''), public.stage_configs.title),
+    subtitle = excluded.subtitle,
+    passing_percent = excluded.passing_percent,
+    xp_per_stage = excluded.xp_per_stage,
+    published = excluded.published,
+    force_unlocked = excluded.force_unlocked,
+    custom_payload = COALESCE(excluded.custom_payload, public.stage_configs.custom_payload),
+    updated_at = now();
+
+  RETURN jsonb_build_object('ok', true, 'stageId', v_stage_id);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_admin_update_learning_settings(
+  p_token TEXT,
+  p_settings JSONB
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND OR v_sess.role <> 'ADMIN' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'message', 'Administrator privileges required.');
+  END IF;
+
+  INSERT INTO public.learning_settings (key, value, updated_at)
+  VALUES ('stage_lock', COALESCE(p_settings, '{"sequentialLockEnabled": true}'::jsonb), now())
+  ON CONFLICT (key) DO UPDATE SET
+    value = excluded.value,
+    updated_at = now();
+
+  RETURN jsonb_build_object('ok', true, 'settings', p_settings);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_admin_get_unit1_analytics(p_token TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_students JSONB;
+  v_recent_quizzes JSONB;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND OR v_sess.role <> 'ADMIN' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'message', 'Administrator privileges required.');
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(row_to_json(t)), '[]'::jsonb)
+  INTO v_students
+  FROM (
+    SELECT
+      s.id,
+      s.full_name AS "fullName",
+      s.email,
+      s.roll_number AS "rollNumber",
+      s.status,
+      COALESCE(s.streak_days, 1) AS "streakDays",
+      COALESCE((SELECT SUM(x.xp_amount) FROM public.xp_transactions x WHERE x.user_id = s.id), 0)::INTEGER AS "totalXp",
+      COALESCE((SELECT COUNT(*) FROM public.stage_progress sp WHERE sp.user_id = s.id AND sp.unit_id = 'c-unit-1' AND sp.status = 'COMPLETED'), 0)::INTEGER AS "unit1CompletedStages",
+      COALESCE((SELECT COUNT(*) FROM public.student_badges sb WHERE sb.user_id = s.id), 0)::INTEGER AS "badgesCount"
+    FROM public.students s
+    ORDER BY "totalXp" DESC, s.created_at DESC
+  ) t;
+
+  SELECT COALESCE(jsonb_agg(row_to_json(q)), '[]'::jsonb)
+  INTO v_recent_quizzes
+  FROM (
+    SELECT
+      qa.id,
+      s.full_name AS "studentName",
+      s.roll_number AS "rollNumber",
+      qa.quiz_id AS "quizId",
+      qa.unit_id AS "unitId",
+      qa.score,
+      qa.total_questions AS "totalQuestions",
+      qa.passed,
+      qa.completed_at AS "completedAt"
+    FROM public.quiz_attempts qa
+    JOIN public.students s ON s.id = qa.user_id
+    ORDER BY qa.completed_at DESC
+    LIMIT 25
+  ) q;
+
+  RETURN jsonb_build_object('ok', true, 'students', v_students, 'recentQuizzes', v_recent_quizzes);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.rpc_student_get_gamified_state(TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_student_submit_stage_activity(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INTEGER, INTEGER, BOOLEAN) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_get_leaderboard(TEXT, INTEGER) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_upsert_stage_config(TEXT, JSONB) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_update_learning_settings(TEXT, JSONB) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_get_unit1_analytics(TEXT) TO anon, authenticated;

@@ -1,7 +1,8 @@
 import { 
   UserProfile, Course, Unit, Topic, PracticalProgram, Quiz, QuizAttempt, 
   StudentProgress, Bookmark, Announcement, ActivityLog, CourseId,
-  Stage, StudentStageProgress, StageSettings 
+  Stage, StudentStageProgress, StageSettings,
+  StageActivityKey, StageProgressRecord, StudentBadge 
 } from '@/types';
 import { cCourse, cUnits, cQuizzes, cPracticals } from '@/courses/c';
 import { cppCourse, cppUnits, cppQuizzes, cppPracticals } from '@/courses/cpp';
@@ -25,6 +26,9 @@ const KEYS = {
   STAGES: `${STORAGE_PREFIX}stages`,
   STAGE_PROGRESS: `${STORAGE_PREFIX}stage_progress`,
   STAGE_SETTINGS: `${STORAGE_PREFIX}stage_settings`,
+  STAGE_RECORDS: `${STORAGE_PREFIX}unit1_stage_records`,
+  TOTAL_XP: `${STORAGE_PREFIX}unit1_total_xp`,
+  BADGES: `${STORAGE_PREFIX}unit1_badges`,
 };
 
 // Initial Seed Data (No dummy student accounts or hardcoded credentials)
@@ -85,7 +89,7 @@ function saveToStorage<T>(key: string, data: T): void {
 export const db = {
   // Initialization
   init: () => {
-    const DB_VERSION = 'codeviva_admin_auth_clean_v19';
+    const DB_VERSION = 'codeviva_unit1_gamified_v20';
     if (localStorage.getItem('codeverse_curriculum_version') !== DB_VERSION) {
       saveToStorage(KEYS.UNITS, [...cUnits, ...cppUnits]);
       saveToStorage(KEYS.QUIZZES, [...cQuizzes, ...cppQuizzes]);
@@ -99,6 +103,21 @@ export const db = {
       localStorage.removeItem(KEYS.CURRENT_USER);
       localStorage.removeItem('codeverse_current_user_id');
       localStorage.setItem('codeverse_curriculum_version', DB_VERSION);
+    }
+
+    // Non-destructive refresh of curriculum stages & units when code updates without logging out users
+    const UNIT1_CONTENT_VERSION = 'codeviva_unit1_content_v22';
+    if (localStorage.getItem('codeverse_unit1_content_version') !== UNIT1_CONTENT_VERSION) {
+      const freshStages = buildMasterStageSeed();
+      const existingStages = loadFromStorage<Stage[]>(KEYS.STAGES, []);
+      const freshMap = new Map(freshStages.map((s) => [s.id, s]));
+      const mergedStages = [
+        ...freshStages,
+        ...existingStages.filter((s) => !freshMap.has(s.id)),
+      ];
+      saveToStorage(KEYS.STAGES, mergedStages);
+      saveToStorage(KEYS.UNITS, [...cUnits, ...cppUnits]);
+      localStorage.setItem('codeverse_unit1_content_version', UNIT1_CONTENT_VERSION);
     }
 
     // Check and seed stages
@@ -533,17 +552,39 @@ export const db = {
   isStageUnlocked: (userId: string, courseId: CourseId, stage: Stage, allTopicStages: Stage[]): boolean => {
     const settings = db.getStageSettings();
     if (!settings.sequentialLockEnabled) return true; // sequential lock disabled by admin
+    if (stage.forceUnlocked) return true; // admin unlocked specific stage
 
-    // Stage 1 is always unlocked
+    const progress = db.getStudentStageProgress(userId, courseId);
+    if (progress.completedStageIds.includes(stage.id)) return true;
+
+    // Enforce Topic-to-Topic unlocking within a Unit:
+    // Topic N (order > 1) requires all stages of Topic N-1 in that unit to be completed
+    const units = db.getUnits(courseId);
+    const parentUnit = units.find(u => u.id === stage.unitId);
+    if (parentUnit && parentUnit.topics.length > 0) {
+      const sortedTopics = [...parentUnit.topics].sort((a, b) => a.order - b.order);
+      const tIdx = sortedTopics.findIndex(t => t.id === stage.topicId);
+      if (tIdx > 0) {
+        const prevTopic = sortedTopics[tIdx - 1];
+        const prevTopicStages = db.getStages(prevTopic.id).filter(s => s.published);
+        if (
+          prevTopicStages.length > 0 &&
+          !prevTopicStages.every(ps => progress.completedStageIds.includes(ps.id))
+        ) {
+          return false;
+        }
+      }
+    }
+
+    // Stage 1 of an unlocked topic is unlocked
     if (stage.stageNumber === 1) return true;
 
-    // Check if the immediately preceding stage is completed
+    // Check if the immediately preceding stage in this topic is completed
     const sorted = [...allTopicStages].sort((a, b) => a.stageNumber - b.stageNumber);
     const stageIdx = sorted.findIndex(s => s.id === stage.id);
     if (stageIdx <= 0) return true;
 
     const prevStage = sorted[stageIdx - 1];
-    const progress = db.getStudentStageProgress(userId, courseId);
     return progress.completedStageIds.includes(prevStage.id);
   },
 
@@ -554,6 +595,174 @@ export const db = {
     const completed = stages.filter(s => progress.completedStageIds.includes(s.id)).length;
     const percent = Math.round((completed / stages.length) * 100);
     return { total: stages.length, completed, percent };
+  },
+
+  // ================= UNIT 1 GAMIFIED XP, RECORDS & BADGES =================
+  getUnit1StageRecord: (userId: string, stageId: string): StageProgressRecord | undefined => {
+    const all = loadFromStorage<Record<string, StageProgressRecord[]>>(KEYS.STAGE_RECORDS, {});
+    return (all[userId] || []).find(r => r.stageId === stageId);
+  },
+
+  upsertUnit1StageRecord: (userId: string, rec: StageProgressRecord): void => {
+    const all = loadFromStorage<Record<string, StageProgressRecord[]>>(KEYS.STAGE_RECORDS, {});
+    const userList = all[userId] || [];
+    const idx = userList.findIndex(r => r.stageId === rec.stageId);
+    if (idx >= 0) userList[idx] = rec;
+    else userList.push(rec);
+    all[userId] = userList;
+    saveToStorage(KEYS.STAGE_RECORDS, all);
+  },
+
+  getUnit1TotalXp: (userId: string): number => {
+    const map = loadFromStorage<Record<string, number>>(KEYS.TOTAL_XP, {});
+    return Number(map[userId] || 0);
+  },
+
+  getUnit1Badges: (userId: string): StudentBadge[] => {
+    const map = loadFromStorage<Record<string, StudentBadge[]>>(KEYS.BADGES, {});
+    return map[userId] || [];
+  },
+
+  recordUnit1SectionLocally: (
+    userId: string,
+    courseId: CourseId,
+    unitId: string,
+    topicId: string,
+    stageId: string,
+    activityKey: StageActivityKey,
+    score: number,
+    maxScore: number,
+    passed: boolean,
+    xpPerStage: number = 100
+  ): { awardedXp: number; totalXp: number; stageRecord: StageProgressRecord } => {
+    const existing = db.getUnit1StageRecord(userId, stageId);
+    const completedSections: StageActivityKey[] = existing ? [...existing.completedSections] : [];
+    let awardedXp = 0;
+    const sectionXp = Math.max(5, Math.floor(xpPerStage / 5));
+
+    if (passed && !completedSections.includes(activityKey)) {
+      completedSections.push(activityKey);
+      awardedXp = sectionXp;
+    }
+
+    const now = new Date().toISOString();
+    const nextStatus: StageProgressRecord['status'] =
+      existing?.status === 'COMPLETED'
+        ? 'COMPLETED'
+        : activityKey === 'boss' && passed
+          ? 'COMPLETED'
+          : 'IN_PROGRESS';
+
+    const stageRecord: StageProgressRecord = {
+      userId,
+      courseId,
+      unitId,
+      topicId,
+      stageId,
+      status: nextStatus,
+      completedSections,
+      bossScore: Math.max(existing?.bossScore || 0, score),
+      bossMaxScore: Math.max(existing?.bossMaxScore || 0, maxScore),
+      attemptsCount: (existing?.attemptsCount || 0) + (activityKey === 'boss' ? 1 : 0),
+      xpEarned: (existing?.xpEarned || 0) + awardedXp,
+      completedAt: existing?.completedAt || (nextStatus === 'COMPLETED' ? now : null),
+      updatedAt: now,
+    };
+
+    db.upsertUnit1StageRecord(userId, stageRecord);
+    if (nextStatus === 'COMPLETED') {
+      db.markStageCompleted(userId, courseId, stageId);
+    }
+
+    const xpMap = loadFromStorage<Record<string, number>>(KEYS.TOTAL_XP, {});
+    const totalXp = Number(xpMap[userId] || 0) + awardedXp;
+    xpMap[userId] = totalXp;
+    saveToStorage(KEYS.TOTAL_XP, xpMap);
+
+    return { awardedXp, totalXp, stageRecord };
+  },
+
+  syncGamifiedStateFromServer: (
+    userId: string,
+    courseId: CourseId,
+    remote: {
+      stageProgress: Array<{
+        userId: string;
+        courseId: CourseId;
+        unitId: string;
+        topicId: string;
+        stageId: string;
+        status: 'LOCKED' | 'UNLOCKED' | 'IN_PROGRESS' | 'COMPLETED';
+        completedSections: string[];
+        bossScore: number;
+        bossMaxScore: number;
+        attemptsCount: number;
+        xpEarned: number;
+        completedAt?: string | null;
+        updatedAt: string;
+      }>;
+      totalXp: number;
+      badges: StudentBadge[];
+      stageConfigs: Array<{
+        stageId: string;
+        passingPercent: number;
+        xpPerStage: number;
+        published: boolean;
+        forceUnlocked: boolean;
+        title?: string;
+        subtitle?: string;
+        customPayload?: Record<string, unknown>;
+      }>;
+      settings: { sequentialLockEnabled: boolean };
+    }
+  ): void => {
+    const allRecs = loadFromStorage<Record<string, StageProgressRecord[]>>(KEYS.STAGE_RECORDS, {});
+    allRecs[userId] = remote.stageProgress.map((sp) => ({
+      ...sp,
+      completedSections: sp.completedSections as StageActivityKey[],
+    }));
+    saveToStorage(KEYS.STAGE_RECORDS, allRecs);
+
+    const xpMap = loadFromStorage<Record<string, number>>(KEYS.TOTAL_XP, {});
+    xpMap[userId] = remote.totalXp;
+    saveToStorage(KEYS.TOTAL_XP, xpMap);
+
+    const bMap = loadFromStorage<Record<string, StudentBadge[]>>(KEYS.BADGES, {});
+    bMap[userId] = remote.badges;
+    saveToStorage(KEYS.BADGES, bMap);
+
+    // Sync completed stage IDs into StudentStageProgress for UI lock/progress indicators
+    remote.stageProgress
+      .filter((sp) => sp.status === 'COMPLETED')
+      .forEach((sp) => {
+        db.markStageCompleted(userId, courseId, sp.stageId);
+      });
+
+    // Apply server stage configs & admin lesson/passing-mark edits
+    if (remote.stageConfigs.length > 0) {
+      const stages = loadFromStorage<Stage[]>(KEYS.STAGES, []);
+      let changed = false;
+      remote.stageConfigs.forEach((cfg) => {
+        const s = stages.find((st) => st.id === cfg.stageId);
+        if (s) {
+          s.passingScorePercent = cfg.passingPercent;
+          s.xpReward = cfg.xpPerStage;
+          s.published = cfg.published;
+          s.forceUnlocked = cfg.forceUnlocked;
+          if (cfg.title) s.title = cfg.title;
+          if (cfg.subtitle) s.subtitle = cfg.subtitle;
+          if (cfg.customPayload) {
+            s.content = { ...s.content, ...(cfg.customPayload as Partial<Stage['content']>) };
+          }
+          changed = true;
+        }
+      });
+      if (changed) saveToStorage(KEYS.STAGES, stages);
+    }
+
+    if (remote.settings) {
+      db.updateStageSettings(remote.settings);
+    }
   }
 };
 

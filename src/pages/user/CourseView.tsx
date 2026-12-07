@@ -8,6 +8,7 @@ import { TopicStageAccordion } from '@/components/stages/TopicStageAccordion';
 import { StageModalReader } from '@/components/stages/StageModalReader';
 import { BackButton } from '@/components/common/BackButton';
 import { NotFoundView } from '@/components/common/NotFoundView';
+import { backendApi } from '@/services/backendApi';
 import { 
   BookOpen, Terminal, CheckCircle2, Circle, Clock, Award, 
   ArrowRight, ChevronLeft, ChevronRight, Play, ChevronDown, ChevronUp,
@@ -39,6 +40,17 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
   const selectedUnitId: string =
     location.unitId || initialUnitId || (courseId === 'c' ? 'c-unit-1' : 'cpp-unit-1');
   const [, setRefreshKey] = useState(0);
+
+  React.useEffect(() => {
+    backendApi
+      .getGamifiedState(courseId)
+      .then((remote) => {
+        if (!remote) return;
+        db.syncGamifiedStateFromServer(userId, courseId, remote);
+        setRefreshKey((k) => k + 1);
+      })
+      .catch(() => {});
+  }, [courseId, userId]);
 
   const course = db.getCourse(courseId);
   const units = db.getUnits(courseId);
@@ -121,7 +133,49 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
     const nextUnit = currentUnitIndex < units.length - 1 ? units[currentUnitIndex + 1] : null;
     const badgeStyle = unitBadgeColors[currentUnitIndex % unitBadgeColors.length];
     const compCount = selectedUnit.topics.filter(t => progress.completedTopicIds.includes(t.id)).length;
-    const displayPercent = selectedUnit.topics.length > 0 ? Math.round((compCount / selectedUnit.topics.length) * 100) : 0;
+    const unitStages = selectedUnit.topics.flatMap((t) => db.getStages(t.id).filter((s) => s.published));
+    const userStageProgress = db.getStudentStageProgress(userId, courseId);
+    const completedStagesCount = unitStages.filter((s) =>
+      userStageProgress.completedStageIds.includes(s.id)
+    ).length;
+    const displayPercent =
+      unitStages.length > 0
+        ? Math.round((completedStagesCount / unitStages.length) * 100)
+        : selectedUnit.topics.length > 0
+          ? Math.round((compCount / selectedUnit.topics.length) * 100)
+          : 0;
+    const totalXpEarned = db.getUnit1TotalXp(userId);
+    const earnedBadges = db.getUnit1Badges(userId);
+
+    if (activeStageData) {
+      return (
+        <StageModalReader
+          stage={activeStageData.stage}
+          allStages={activeStageData.allTopicStages}
+          courseId={courseId}
+          userId={userId}
+          onClose={() =>
+            goBack({
+              ...location,
+              stageId: undefined,
+              stageTopicId: undefined,
+              stageTab: undefined,
+            })
+          }
+          onNavigateStage={(nextStage) => {
+            replaceLocation({
+              ...location,
+              stageId: nextStage.id,
+              stageTopicId: nextStage.topicId,
+              stageTab: 'concept',
+            });
+          }}
+          onProgressUpdated={() => {
+            setRefreshKey((prev) => prev + 1);
+          }}
+        />
+      );
+    }
 
     return (
       <div className="max-w-[1520px] w-full max-w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 sm:space-y-6 overflow-x-hidden animate-in fade-in duration-200">
@@ -147,15 +201,6 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span className="hidden xs:inline">Open in New Tab</span>
-            </button>
-
-            <button
-              onClick={() => onOpenUnit(selectedUnit.id)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-navy-950 text-xs font-bold transition-all shadow-xs"
-              title="Open full interactive topic reader"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>⚡ Study Mode</span>
             </button>
           </div>
         </div>
@@ -210,6 +255,27 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
               </div>
             </div>
           </div>
+
+          {unitStages.length > 0 && (
+            <div className="relative z-10 mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-200 border border-amber-400/30 font-bold">
+                  ⚡ {totalXpEarned} XP
+                </span>
+                <span className="px-2.5 py-1 rounded-xl bg-teal-500/20 text-teal-200 border border-teal-400/30 font-bold">
+                  🎯 {completedStagesCount}/{unitStages.length} Stages Cleared
+                </span>
+                <span className="px-2.5 py-1 rounded-xl bg-purple-500/20 text-purple-200 border border-purple-400/30 font-bold">
+                  🏅 {earnedBadges.length} Badges
+                </span>
+              </div>
+              {selectedUnit.id === 'c-unit-1' && completedStagesCount >= 30 && (
+                <span className="px-3 py-1 rounded-full bg-emerald-500 text-white font-extrabold">
+                  🎓 Unit 1 Master Certificate Unlocked!
+                </span>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Full-Width Curriculum Topics & Interactive Concept Games */}
@@ -219,11 +285,11 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
               <div className="flex items-center gap-2.5">
                 <BookOpen className="w-5 h-5 text-teal-600 dark:text-teal-400" />
                 <h3 className="font-extrabold text-sm sm:text-base text-navy-950 dark:text-white">
-                  Curriculum Topics & Interactive Games ({selectedUnit.topics.length} Topics)
+                  Course Topics ({selectedUnit.topics.length})
                 </h3>
               </div>
               <span className="text-xs text-slate-400 hidden sm:inline">
-                Click any topic or stage box to start learning
+                Tap any step to learn
               </span>
             </div>
 
@@ -236,15 +302,12 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
                   userId={userId}
                   isInitiallyExpanded={tIdx === 0}
                   onSelectStage={(stage) => {
-                    navigate(
-                      {
-                        ...location,
-                        stageId: stage.id,
-                        stageTopicId: stage.topicId,
-                        stageTab: 'concept',
-                      },
-                      { preserveScroll: true }
-                    );
+                    navigate({
+                      ...location,
+                      stageId: stage.id,
+                      stageTopicId: stage.topicId,
+                      stageTab: 'concept',
+                    });
                   }}
                   onOpenTopicReader={() => onOpenUnit(selectedUnit.id)}
                   onNavigate={onNavigate}
@@ -308,41 +371,6 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
             ) : <div />}
           </div>
         </div>
-
-        {/* Interactive Stage Lesson Modal Reader */}
-        {activeStageData && (
-          <StageModalReader
-            stage={activeStageData.stage}
-            allStages={activeStageData.allTopicStages}
-            courseId={courseId}
-            userId={userId}
-            onClose={() =>
-              goBack({
-                ...location,
-                stageId: undefined,
-                stageTopicId: undefined,
-                stageTab: undefined,
-              })
-            }
-            onNavigateToStepLearn={() => {
-              onNavigate('step-learn');
-            }}
-            onNavigateStage={(nextStage) => {
-              replaceLocation(
-                {
-                  ...location,
-                  stageId: nextStage.id,
-                  stageTopicId: nextStage.topicId,
-                  stageTab: 'concept',
-                },
-                { preserveScroll: true }
-              );
-            }}
-            onProgressUpdated={() => {
-              setRefreshKey(prev => prev + 1);
-            }}
-          />
-        )}
 
       </div>
     );

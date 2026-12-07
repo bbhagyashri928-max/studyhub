@@ -124,6 +124,36 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
     return <div className="p-8 text-center text-slate-500">No topics found in this unit.</div>;
   }
 
+  if (activeStageData) {
+    return (
+      <StageModalReader
+        stage={activeStageData.stage}
+        allStages={activeStageData.allTopicStages}
+        courseId={unit.courseId}
+        userId={userId}
+        onClose={() =>
+          goBack({
+            ...location,
+            stageId: undefined,
+            stageTopicId: undefined,
+            stageTab: undefined,
+          })
+        }
+        onNavigateStage={(nextStage) => {
+          replaceLocation({
+            ...location,
+            stageId: nextStage.id,
+            stageTopicId: nextStage.topicId,
+            stageTab: 'concept',
+          });
+        }}
+        onProgressUpdated={() => {
+          setStageRefresh((prev) => prev + 1);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="max-w-7xl w-full max-w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 overflow-x-hidden">
       {/* Consistent Top Back Navigation Bar */}
@@ -271,19 +301,16 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
             userId={userId}
             isInitiallyExpanded={true}
             onSelectStage={(stage) => {
-              navigate(
-                {
-                  ...location,
-                  page: 'unit-reader',
-                  courseId: unit.courseId,
-                  unitId: unit.id,
-                  topicId: activeTopic.id,
-                  stageId: stage.id,
-                  stageTopicId: stage.topicId,
-                  stageTab: 'concept',
-                },
-                { preserveScroll: true }
-              );
+              navigate({
+                ...location,
+                page: 'unit-reader',
+                courseId: unit.courseId,
+                unitId: unit.id,
+                topicId: activeTopic.id,
+                stageId: stage.id,
+                stageTopicId: stage.topicId,
+                stageTab: 'concept',
+              });
             }}
           />
         </div>
@@ -442,38 +469,6 @@ export const TopicReader: React.FC<TopicReaderProps> = ({
           quiz={unitQuiz}
           isOpen={isQuizModalOpen}
           onClose={closeQuizModal}
-        />
-      )}
-
-      {/* Stage Lesson Modal Reader */}
-      {activeStageData && (
-        <StageModalReader
-          stage={activeStageData.stage}
-          allStages={activeStageData.allTopicStages}
-          courseId={unit.courseId}
-          userId={userId}
-          onClose={() =>
-            goBack({
-              ...location,
-              stageId: undefined,
-              stageTopicId: undefined,
-              stageTab: undefined,
-            })
-          }
-          onNavigateStage={(nextStage) => {
-            replaceLocation(
-              {
-                ...location,
-                stageId: nextStage.id,
-                stageTopicId: nextStage.topicId,
-                stageTab: 'concept',
-              },
-              { preserveScroll: true }
-            );
-          }}
-          onProgressUpdated={() => {
-            setStageRefresh(prev => prev + 1);
-          }}
         />
       )}
     </div>

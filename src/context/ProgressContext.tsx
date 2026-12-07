@@ -74,6 +74,15 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         .catch(() => {
           // fallback to cached local progress if offline
         });
+
+      backendApi
+        .getGamifiedState('c')
+        .then((remote) => {
+          if (!remote) return;
+          db.syncGamifiedStateFromServer(currentUser.id, 'c', remote);
+          refreshData();
+        })
+        .catch(() => {});
     }
     const handleDbChange = () => refreshData();
     window.addEventListener('codeverse_db_change', handleDbChange);

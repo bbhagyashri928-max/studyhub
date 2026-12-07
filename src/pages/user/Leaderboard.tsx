@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
 import { useNavigation } from '@/context/NavigationContext';
+import { backendApi } from '@/services/backendApi';
+import { db } from '@/services/db';
 import { BackButton } from '@/components/common/BackButton';
 import { 
   Trophy, Medal, Crown, Flame, Zap, Award, Sparkles, Star, 
@@ -40,118 +42,83 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ onNavigate }) => {
     setPageState('leaderboard_tab', tab);
   };
 
+  const [liveRows, setLiveRows] = useState<Array<{
+    id: string;
+    fullName: string;
+    studentId: string;
+    avatarUrl: string;
+    streakDays: number;
+    xp: number;
+    completedStages: number;
+    badgesCount: number;
+    isCurrentUser: boolean;
+  }> | null>(null);
+
+  useEffect(() => {
+    backendApi
+      .getLeaderboard(25)
+      .then((rows) => {
+        if (Array.isArray(rows) && rows.length > 0) {
+          setLiveRows(rows);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const userCompletedPracticals = cProgress.completedPracticalIds.length + cppProgress.completedPracticalIds.length;
   const userCompletedUnits = cProgress.completedUnitIds.length + cppProgress.completedUnitIds.length;
-  const userXP = 2450 + (userCompletedPracticals * 100) + (userCompletedUnits * 200);
+  const localUnitXp = currentUser ? db.getUnit1TotalXp(currentUser.id) : 0;
+  const userXP = localUnitXp + (userCompletedPracticals * 100) + (userCompletedUnits * 200);
 
-  // Dynamic ranking list featuring current user and peer students
-  const leaderboardData: LeaderboardUser[] = [
+  const fallbackRankers: LeaderboardUser[] = [
     {
       rank: 1,
       id: currentUser?.id || 'user-student-1',
-      name: currentUser?.fullName || 'Bhagyashri Bhise',
-      studentId: currentUser?.studentId || 'CV-2024-8841',
+      name: currentUser?.fullName || 'CodeViva Student',
+      studentId: currentUser?.studentId || 'CV-STUDENT',
       avatarUrl: currentUser?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
       xp: userXP,
-      streakDays: currentUser?.streakDays || 7,
-      solvedPracticals: Math.max(userCompletedPracticals, 12),
-      completedUnits: Math.max(userCompletedUnits, 5),
-      tier: 'Grandmaster',
-      badge: '🏆 Top Scholar',
+      streakDays: currentUser?.streakDays || 1,
+      solvedPracticals: userCompletedPracticals,
+      completedUnits: userCompletedUnits,
+      tier: userXP >= 2500 ? 'Grandmaster' : userXP >= 1500 ? 'Master' : userXP >= 800 ? 'Diamond' : userXP >= 300 ? 'Platinum' : 'Gold',
+      badge: '🏆 Active Scholar',
       isCurrentUser: true,
-    },
-    {
-      rank: 2,
-      id: 'user-student-2',
-      name: 'Sophia Patel',
-      studentId: 'CV-2024-9122',
-      avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-      xp: 2280,
-      streakDays: 7,
-      solvedPracticals: 11,
-      completedUnits: 4,
-      tier: 'Master',
-      badge: '⚡ Algo Wizard',
-    },
-    {
-      rank: 3,
-      id: 'user-student-3',
-      name: 'Rohan Sharma',
-      studentId: 'CV-2024-8530',
-      avatarUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80',
-      xp: 2110,
-      streakDays: 6,
-      solvedPracticals: 10,
-      completedUnits: 4,
-      tier: 'Master',
-      badge: '🎯 Precision Coder',
-    },
-    {
-      rank: 4,
-      id: 'user-student-4',
-      name: 'Aarav Mehta',
-      studentId: 'CV-2024-7944',
-      avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-      xp: 1950,
-      streakDays: 5,
-      solvedPracticals: 9,
-      completedUnits: 3,
-      tier: 'Diamond',
-      badge: '🔥 Streak Master',
-    },
-    {
-      rank: 5,
-      id: 'user-student-5',
-      name: 'Ananya Deshmukh',
-      studentId: 'CV-2024-8219',
-      avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-      xp: 1820,
-      streakDays: 5,
-      solvedPracticals: 8,
-      completedUnits: 3,
-      tier: 'Diamond',
-      badge: '💡 Bug Hunter',
-    },
-    {
-      rank: 6,
-      id: 'user-student-6',
-      name: 'Vikram Joshi',
-      studentId: 'CV-2024-6401',
-      avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-      xp: 1690,
-      streakDays: 4,
-      solvedPracticals: 7,
-      completedUnits: 3,
-      tier: 'Platinum',
-      badge: '🚀 Speed Runner',
-    },
-    {
-      rank: 7,
-      id: 'user-student-7',
-      name: 'Pooja Kulkarni',
-      studentId: 'CV-2024-9033',
-      avatarUrl: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150&auto=format&fit=crop&q=80',
-      xp: 1540,
-      streakDays: 4,
-      solvedPracticals: 6,
-      completedUnits: 2,
-      tier: 'Platinum',
-      badge: '✨ Fast Learner',
-    },
-    {
-      rank: 8,
-      id: 'user-student-8',
-      name: 'Aditya Rao',
-      studentId: 'CV-2024-7128',
-      avatarUrl: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80',
-      xp: 1410,
-      streakDays: 3,
-      solvedPracticals: 5,
-      completedUnits: 2,
-      tier: 'Gold',
-      badge: '📚 Dedicated',
     }
   ];
+
+  // Dynamic ranking list built from live database XP & stage progress when available
+  const leaderboardData: LeaderboardUser[] =
+    liveRows && liveRows.length > 0
+      ? liveRows.map((row, idx) => {
+          const tier: LeaderboardUser['tier'] =
+            row.xp >= 2500
+              ? 'Grandmaster'
+              : row.xp >= 1500
+                ? 'Master'
+                : row.xp >= 800
+                  ? 'Diamond'
+                  : row.xp >= 300
+                    ? 'Platinum'
+                    : 'Gold';
+          return {
+            rank: idx + 1,
+            id: row.id,
+            name: row.fullName,
+            studentId: row.studentId,
+            avatarUrl:
+              row.avatarUrl ||
+              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+            xp: row.xp,
+            streakDays: row.streakDays || 1,
+            solvedPracticals: row.completedStages,
+            completedUnits: row.badgesCount,
+            tier,
+            badge: idx === 0 ? '🏆 #1 XP Leader' : `🏅 ${row.badgesCount} Badges`,
+            isCurrentUser: row.isCurrentUser,
+          };
+        })
+      : fallbackRankers;
 
   const topThree = leaderboardData.slice(0, 3);
   const remainingRankers = leaderboardData.slice(3);

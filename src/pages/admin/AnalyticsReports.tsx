@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { db } from '@/services/db';
+import { backendApi } from '@/services/backendApi';
 import { BackButton } from '@/components/common/BackButton';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, 
@@ -15,6 +16,17 @@ export const AnalyticsReports: React.FC = () => {
   const cUnits = db.getUnits('c');
   const cppUnits = db.getUnits('cpp');
   const users = db.getUsers().filter(u => u.role === 'STUDENT');
+  const [unit1Cohort, setUnit1Cohort] = useState<Awaited<ReturnType<typeof backendApi.adminGetUnit1Analytics>>>(null);
+
+  useEffect(() => {
+    let active = true;
+    void backendApi.adminGetUnit1Analytics().then((data) => {
+      if (active && data) setUnit1Cohort(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Compute average unit completion rate across courses
   const unitPerformanceData = [
@@ -197,6 +209,65 @@ export const AnalyticsReports: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Live Unit 1 Gamified Mastery & Recent Boss Assessments */}
+      {unit1Cohort && (
+        <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 shadow-soft space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-base text-navy-900 dark:text-white">
+                Unit 1 Gamified Mastery (Live Database)
+              </h3>
+              <p className="text-xs text-slate-400">
+                30-stage completion, XP totals, and earned badges across enrolled students.
+              </p>
+            </div>
+            <span className="text-xs font-bold text-teal-600 dark:text-teal-400">
+              {unit1Cohort.students.length} Tracked Students
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-navy-100 dark:border-navy-800 bg-ivory-100 dark:bg-navy-950 text-slate-400 font-bold uppercase tracking-wider">
+                  <th className="p-3">Student</th>
+                  <th className="p-3">Roll No.</th>
+                  <th className="p-3">Unit 1 Stages</th>
+                  <th className="p-3">Total XP</th>
+                  <th className="p-3">Badges</th>
+                  <th className="p-3">Streak</th>
+                  <th className="p-3 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-navy-100 dark:divide-navy-800 text-navy-900 dark:text-slate-300">
+                {unit1Cohort.students.map((st) => {
+                  const pct = Math.round((st.unit1CompletedStages / 30) * 100);
+                  return (
+                    <tr key={st.id} className="hover:bg-slate-50 dark:hover:bg-navy-800/40 transition-colors">
+                      <td className="p-3 font-bold">{st.fullName}</td>
+                      <td className="p-3 font-mono text-slate-500">{st.rollNumber}</td>
+                      <td className="p-3 font-bold text-teal-600 dark:text-teal-400">
+                        {st.unit1CompletedStages} / 30 ({pct}%)
+                      </td>
+                      <td className="p-3 font-extrabold text-amber-600 dark:text-amber-400">
+                        {st.totalXp} XP
+                      </td>
+                      <td className="p-3">{st.badgesCount}</td>
+                      <td className="p-3">{st.streakDays} Days</td>
+                      <td className="p-3 text-right">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-300">
+                          {st.status}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
     </div>
   );

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { db } from '@/services/db';
+import { backendApi } from '@/services/backendApi';
 import { Stage, CourseId, Unit, Topic } from '@/types';
 import { BackButton } from '@/components/common/BackButton';
 import { 
@@ -71,6 +72,7 @@ export const StageManagement: React.FC = () => {
     const nextVal = !settings.sequentialLockEnabled;
     db.updateStageSettings({ sequentialLockEnabled: nextVal });
     setSettings(prev => ({ ...prev, sequentialLockEnabled: nextVal }));
+    void backendApi.adminUpdateLearningSettings({ sequentialLockEnabled: nextVal });
     db.logActivity('admin', 'Admin', 'Stage Settings Updated', `Sequential unlocking set to ${nextVal ? 'ENABLED' : 'DISABLED'}`);
   };
 
@@ -78,6 +80,19 @@ export const StageManagement: React.FC = () => {
     const updated = { ...stage, published: !stage.published };
     db.saveStage(updated);
     refreshStages();
+    void backendApi.adminUpsertStageConfig({
+      stageId: updated.id,
+      topicId: updated.topicId,
+      unitId: updated.unitId,
+      courseId: updated.courseId,
+      stageNumber: updated.stageNumber,
+      title: updated.title,
+      subtitle: updated.subtitle,
+      passingPercent: updated.passingScorePercent ?? 60,
+      xpPerStage: updated.xpReward ?? 100,
+      published: updated.published,
+      forceUnlocked: Boolean(updated.forceUnlocked),
+    });
     db.logActivity('admin', 'Admin', 'Stage Status Toggled', `Stage ${stage.stageNumber} is now ${updated.published ? 'Published' : 'Draft'}`);
   };
 
@@ -166,10 +181,14 @@ export const StageManagement: React.FC = () => {
       stageNumber: formStage.stageNumber || stages.length + 1,
       title: formStage.title,
       subtitle: formStage.subtitle,
+      passingScorePercent: Number(formStage.passingScorePercent) || 60,
+      xpReward: Number(formStage.xpReward) || 100,
+      forceUnlocked: Boolean(formStage.forceUnlocked),
       published: formStage.published !== undefined ? formStage.published : true,
       createdAt: formStage.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       content: {
+        ...(formStage.content || {}),
         explanation: formStage.content?.explanation || '',
         definitions,
         syntax: formStage.content?.syntax,
@@ -182,6 +201,24 @@ export const StageManagement: React.FC = () => {
     };
 
     db.saveStage(fullStage);
+    void backendApi.adminUpsertStageConfig({
+      stageId: fullStage.id,
+      topicId: fullStage.topicId,
+      unitId: fullStage.unitId,
+      courseId: fullStage.courseId,
+      stageNumber: fullStage.stageNumber,
+      title: fullStage.title,
+      subtitle: fullStage.subtitle,
+      passingPercent: fullStage.passingScorePercent ?? 60,
+      xpPerStage: fullStage.xpReward ?? 100,
+      published: fullStage.published,
+      forceUnlocked: Boolean(fullStage.forceUnlocked),
+      customPayload: {
+        explanation: fullStage.content.explanation,
+        syntax: fullStage.content.syntax,
+        expectedOutput: fullStage.content.expectedOutput,
+      },
+    });
     refreshStages();
     setIsCreating(false);
     setEditingStage(null);
@@ -604,16 +641,61 @@ export const StageManagement: React.FC = () => {
                 />
               </div>
 
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="publishedCheck"
-                  checked={formStage.published ?? true}
-                  onChange={(e) => setFormStage({ ...formStage, published: e.target.checked })}
-                  className="w-4 h-4 text-teal-500 rounded"
-                />
-                <label htmlFor="publishedCheck" className="text-xs font-bold text-navy-900 dark:text-white">
-                  Publish immediately (Visible to students)
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                    Boss Challenge Passing Score (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={20}
+                    max={100}
+                    value={formStage.passingScorePercent ?? 60}
+                    onChange={(e) => setFormStage({ ...formStage, passingScorePercent: Number(e.target.value) })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50 dark:bg-navy-950 text-xs text-navy-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                    Total Stage XP Reward
+                  </label>
+                  <input
+                    type="number"
+                    min={20}
+                    max={500}
+                    step={10}
+                    value={formStage.xpReward ?? 100}
+                    onChange={(e) => setFormStage({ ...formStage, xpReward: Number(e.target.value) })}
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-navy-700 bg-slate-50 dark:bg-navy-950 text-xs text-navy-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-5 pt-2">
+                <label htmlFor="publishedCheck" className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="publishedCheck"
+                    checked={formStage.published ?? true}
+                    onChange={(e) => setFormStage({ ...formStage, published: e.target.checked })}
+                    className="w-4 h-4 text-teal-500 rounded"
+                  />
+                  <span className="text-xs font-bold text-navy-900 dark:text-white">
+                    Publish immediately (Visible to students)
+                  </span>
+                </label>
+
+                <label htmlFor="forceUnlockCheck" className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="forceUnlockCheck"
+                    checked={Boolean(formStage.forceUnlocked)}
+                    onChange={(e) => setFormStage({ ...formStage, forceUnlocked: e.target.checked })}
+                    className="w-4 h-4 text-teal-500 rounded"
+                  />
+                  <span className="text-xs font-bold text-navy-900 dark:text-white">
+                    Force Unlock Stage (Bypass Sequential Lock)
+                  </span>
                 </label>
               </div>
 

@@ -841,6 +841,424 @@ export function createApiHandler() {
         return true;
       }
 
+      // ============================================================
+      // 4. GAMIFIED STAGE PROGRESS, XP, BADGES, LEADERBOARD & ADMIN CONFIGS
+      // ============================================================
+
+      if (pathname === '/api/student/gamified-state' && method === 'GET') {
+        const auth = requireAuth(req, res, db);
+        if (!auth) return true;
+        const courseId = urlObj.searchParams.get('courseId') === 'cpp' ? 'cpp' : 'c';
+
+        const spRows = db.prepare('SELECT * FROM stage_progress WHERE user_id = ? AND course_id = ?').all(auth.user.id, courseId);
+        const xpRow = db.prepare('SELECT COALESCE(SUM(xp_amount), 0) AS totalXp FROM xp_transactions WHERE user_id = ?').get(auth.user.id);
+        const txRows = db.prepare('SELECT * FROM xp_transactions WHERE user_id = ? ORDER BY datetime(created_at) DESC LIMIT 100').all(auth.user.id);
+        const badgeRows = db.prepare('SELECT * FROM student_badges WHERE user_id = ? ORDER BY datetime(earned_at) DESC').all(auth.user.id);
+        const cfgRows = db.prepare('SELECT * FROM stage_configs WHERE course_id = ?').all(courseId);
+        const lockRow = db.prepare("SELECT value FROM learning_settings WHERE key = 'stage_lock'").get();
+
+        let parsedLock = { sequentialLockEnabled: true };
+        try {
+          if (lockRow?.value) parsedLock = JSON.parse(lockRow.value);
+        } catch {
+          parsedLock = { sequentialLockEnabled: true };
+        }
+
+        sendJson(res, 200, {
+          ok: true,
+          stageProgress: spRows.map((sp) => ({
+            userId: sp.user_id,
+            courseId: sp.course_id,
+            unitId: sp.unit_id,
+            topicId: sp.topic_id,
+            stageId: sp.stage_id,
+            status: sp.status,
+            completedSections: JSON.parse(sp.completed_sections || '[]'),
+            bossScore: sp.boss_score,
+            bossMaxScore: sp.boss_max_score,
+            attemptsCount: sp.attempts_count,
+            xpEarned: sp.xp_earned,
+            completedAt: sp.completed_at,
+            updatedAt: sp.updated_at,
+          })),
+          totalXp: Number(xpRow?.totalXp || 0),
+          xpTransactions: txRows.map((x) => ({
+            id: x.id,
+            courseId: x.course_id,
+            unitId: x.unit_id,
+            stageId: x.stage_id,
+            activityKey: x.activity_key,
+            xpAmount: x.xp_amount,
+            reason: x.reason,
+            createdAt: x.created_at,
+          })),
+          badges: badgeRows.map((b) => ({
+            id: b.id,
+            badgeCode: b.badge_code,
+            title: b.title,
+            description: b.description,
+            icon: b.icon,
+            earnedAt: b.earned_at,
+          })),
+          stageConfigs: cfgRows.map((sc) => ({
+            stageId: sc.stage_id,
+            topicId: sc.topic_id,
+            unitId: sc.unit_id,
+            courseId: sc.course_id,
+            stageNumber: sc.stage_number,
+            title: sc.title,
+            subtitle: sc.subtitle,
+            passingPercent: sc.passing_percent,
+            xpPerStage: sc.xp_per_stage,
+            published: Boolean(sc.published),
+            forceUnlocked: Boolean(sc.force_unlocked),
+            customPayload: sc.custom_payload ? JSON.parse(sc.custom_payload) : undefined,
+            updatedAt: sc.updated_at,
+          })),
+          settings: parsedLock,
+        });
+        return true;
+      }
+
+      if (pathname === '/api/student/stage-activity' && method === 'POST') {
+        const auth = requireAuth(req, res, db);
+        if (!auth) return true;
+
+        const body = await readJsonBody(req);
+        const activityKey = String(body.activityKey || '');
+        if (!['concept', 'activity', 'practice', 'exam', 'boss'].includes(activityKey)) {
+          sendJson(res, 400, { ok: false, message: 'Invalid activity key.' });
+          return true;
+        }
+
+        if (auth.role !== 'STUDENT') {
+          sendJson(res, 200, {
+            ok: true,
+            passed: true,
+            awardedXp: 0,
+            alreadyClaimed: true,
+            totalXp: 0,
+            newBadges: [],
+          });
+          return true;
+        }
+
+        const courseId = body.courseId === 'cpp' ? 'cpp' : 'c';
+        const unitId = String(body.unitId || 'c-unit-1');
+        const topicId = String(body.topicId || '');
+        const stageId = String(body.stageId || '');
+        const score = Number(body.score || 0);
+        const maxScore = Number(body.maxScore || 0);
+
+        const cfg = db.prepare('SELECT passing_percent, xp_per_stage FROM stage_configs WHERE stage_id = ?').get(stageId);
+        const passingPercent = Number(cfg?.passing_percent || 60);
+        const sectionXp = Math.max(5, Math.floor(Number(cfg?.xp_per_stage || 100) / 5));
+
+        let passed = body.passed !== false;
+        if (activityKey === 'boss' && maxScore > 0) {
+          passed = (score * 100) / maxScore >= passingPercent;
+        }
+
+        const existing = db
+          .prepare('SELECT * FROM stage_progress WHERE user_id = ? AND course_id = ? AND stage_id = ?')
+          .get(auth.user.id, courseId, stageId);
+
+        let sections = [];
+        try {
+          sections = existing?.completed_sections ? JSON.parse(existing.completed_sections) : [];
+        } catch {
+          sections = [];
+        }
+
+        const now = new Date().toISOString();
+        let awardedXp = 0;
+        let alreadyClaimed = false;
+
+        if (passed) {
+          if (!sections.includes(activityKey)) {
+            sections.push(activityKey);
+          }
+          const txInsert = db.prepare(`
+            INSERT OR IGNORE INTO xp_transactions (id, user_id, course_id, unit_id, stage_id, activity_key, xp_amount, reason, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            `xp-${crypto.randomUUID()}`,
+            auth.user.id,
+            courseId,
+            unitId,
+            stageId,
+            activityKey,
+            sectionXp,
+            `Completed ${activityKey} in ${stageId}`,
+            now
+          );
+
+          if (txInsert.changes > 0) {
+            awardedXp = sectionXp;
+            alreadyClaimed = false;
+          } else {
+            alreadyClaimed = true;
+          }
+        }
+
+        const nextStatus =
+          existing?.status === 'COMPLETED'
+            ? 'COMPLETED'
+            : activityKey === 'boss' && passed
+              ? 'COMPLETED'
+              : 'IN_PROGRESS';
+
+        const nextBossScore = Math.max(Number(existing?.boss_score || 0), score);
+        const nextBossMax = Math.max(Number(existing?.boss_max_score || 0), maxScore);
+        const nextAttempts = Number(existing?.attempts_count || 0) + (activityKey === 'boss' ? 1 : 0);
+        const nextStageXp = Number(existing?.xp_earned || 0) + awardedXp;
+        const completedAt = existing?.completed_at || (nextStatus === 'COMPLETED' ? now : null);
+
+        db.prepare(`
+          INSERT INTO stage_progress (
+            user_id, course_id, unit_id, topic_id, stage_id, status, completed_sections,
+            boss_score, boss_max_score, attempts_count, xp_earned, completed_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, course_id, stage_id) DO UPDATE SET
+            status = excluded.status,
+            completed_sections = excluded.completed_sections,
+            boss_score = excluded.boss_score,
+            boss_max_score = excluded.boss_max_score,
+            attempts_count = excluded.attempts_count,
+            xp_earned = excluded.xp_earned,
+            completed_at = excluded.completed_at,
+            updated_at = excluded.updated_at
+        `).run(
+          auth.user.id,
+          courseId,
+          unitId,
+          topicId,
+          stageId,
+          nextStatus,
+          JSON.stringify(sections),
+          nextBossScore,
+          nextBossMax,
+          nextAttempts,
+          nextStageXp,
+          completedAt,
+          now
+        );
+
+        if (activityKey === 'boss' && passed && maxScore > 0) {
+          db.prepare(`
+            INSERT INTO quiz_attempts (id, user_id, quiz_id, unit_id, course_id, score, total_questions, passed, completed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+          `).run(`qa-${crypto.randomUUID()}`, auth.user.id, `${stageId}-boss`, unitId, courseId, score, maxScore, now);
+        }
+
+        const newBadges = [];
+        if (nextStatus === 'COMPLETED') {
+          const b1 = db.prepare(`
+            INSERT OR IGNORE INTO student_badges (id, user_id, badge_code, title, description, icon, earned_at)
+            VALUES (?, ?, 'first_stage_clear', 'CodeViva Pathfinder', 'Passed your very first interactive stage Boss Challenge!', '🚀', ?)
+          `).run(`bdg-${crypto.randomUUID()}`, auth.user.id, now);
+          if (b1.changes > 0) {
+            newBadges.push({ badgeCode: 'first_stage_clear', title: 'CodeViva Pathfinder', icon: '🚀' });
+          }
+
+          const topicCountRow = db
+            .prepare("SELECT COUNT(*) AS cnt FROM stage_progress WHERE user_id = ? AND course_id = ? AND topic_id = ? AND status = 'COMPLETED'")
+            .get(auth.user.id, courseId, topicId);
+
+          if (Number(topicCountRow?.cnt || 0) >= 6) {
+            const bTopic = db.prepare(`
+              INSERT OR IGNORE INTO student_badges (id, user_id, badge_code, title, description, icon, earned_at)
+              VALUES (?, ?, ?, ?, ?, '🏅', ?)
+            `).run(
+              `bdg-${crypto.randomUUID()}`,
+              auth.user.id,
+              `topic_master_${topicId}`,
+              `Topic Champion (${topicId.toUpperCase()})`,
+              `Completed all 6 gamified learning stages in ${topicId}.`,
+              now
+            );
+            if (bTopic.changes > 0) {
+              newBadges.push({ badgeCode: `topic_master_${topicId}`, title: 'Topic Champion', icon: '🏅' });
+            }
+
+            const tBonus = db.prepare(`
+              INSERT OR IGNORE INTO xp_transactions (id, user_id, course_id, unit_id, stage_id, activity_key, xp_amount, reason, created_at)
+              VALUES (?, ?, ?, ?, ?, 'topic_bonus', 50, ?, ?)
+            `).run(`xp-${crypto.randomUUID()}`, auth.user.id, courseId, unitId, topicId, `Topic Mastery Bonus: ${topicId}`, now);
+            if (tBonus.changes > 0) awardedXp += 50;
+          }
+
+          if (unitId === 'c-unit-1') {
+            const uCountRow = db
+              .prepare("SELECT COUNT(*) AS cnt FROM stage_progress WHERE user_id = ? AND course_id = 'c' AND unit_id = 'c-unit-1' AND status = 'COMPLETED'")
+              .get(auth.user.id);
+            if (Number(uCountRow?.cnt || 0) >= 30) {
+              const bUnit = db.prepare(`
+                INSERT OR IGNORE INTO student_badges (id, user_id, badge_code, title, description, icon, earned_at)
+                VALUES (?, ?, 'unit1_certificate', 'Unit 1 Master Certificate', 'Conquered all 5 Topics and 30 Stages of Unit 1: Program Planning & C Programming!', '🎓', ?)
+              `).run(`bdg-${crypto.randomUUID()}`, auth.user.id, now);
+              if (bUnit.changes > 0) {
+                newBadges.push({ badgeCode: 'unit1_certificate', title: 'Unit 1 Master Certificate', icon: '🎓' });
+              }
+
+              const uBonus = db.prepare(`
+                INSERT OR IGNORE INTO xp_transactions (id, user_id, course_id, unit_id, stage_id, activity_key, xp_amount, reason, created_at)
+                VALUES (?, ?, 'c', 'c-unit-1', 'c-unit-1', 'unit_bonus', 200, 'Unit 1 Championship Graduation Bonus', ?)
+              `).run(`xp-${crypto.randomUUID()}`, auth.user.id, now);
+              if (uBonus.changes > 0) awardedXp += 200;
+            }
+          }
+        }
+
+        const totalXpRow = db.prepare('SELECT COALESCE(SUM(xp_amount), 0) AS totalXp FROM xp_transactions WHERE user_id = ?').get(auth.user.id);
+        const updatedRow = db.prepare('SELECT * FROM stage_progress WHERE user_id = ? AND course_id = ? AND stage_id = ?').get(auth.user.id, courseId, stageId);
+
+        sendJson(res, 200, {
+          ok: true,
+          passed,
+          awardedXp,
+          alreadyClaimed,
+          totalXp: Number(totalXpRow?.totalXp || 0),
+          newBadges,
+          stageProgress: {
+            userId: updatedRow.user_id,
+            courseId: updatedRow.course_id,
+            unitId: updatedRow.unit_id,
+            topicId: updatedRow.topic_id,
+            stageId: updatedRow.stage_id,
+            status: updatedRow.status,
+            completedSections: sections,
+            bossScore: updatedRow.boss_score,
+            bossMaxScore: updatedRow.boss_max_score,
+            attemptsCount: updatedRow.attempts_count,
+            xpEarned: updatedRow.xp_earned,
+            completedAt: updatedRow.completed_at,
+            updatedAt: updatedRow.updated_at,
+          },
+        });
+        return true;
+      }
+
+      if (pathname === '/api/leaderboard' && method === 'GET') {
+        const auth = requireAuth(req, res, db);
+        if (!auth) return true;
+        const limit = Math.max(1, Math.min(100, Number(urlObj.searchParams.get('limit') || 25)));
+        const entries = db.prepare(`
+          SELECT
+            s.id,
+            s.full_name AS fullName,
+            s.roll_number AS studentId,
+            COALESCE(s.avatar_url, '') AS avatarUrl,
+            COALESCE(s.streak_days, 1) AS streakDays,
+            COALESCE((SELECT SUM(x.xp_amount) FROM xp_transactions x WHERE x.user_id = s.id), 0) AS xp,
+            COALESCE((SELECT COUNT(*) FROM stage_progress sp WHERE sp.user_id = s.id AND sp.status = 'COMPLETED'), 0) AS completedStages,
+            COALESCE((SELECT COUNT(*) FROM student_badges sb WHERE sb.user_id = s.id), 0) AS badgesCount
+          FROM students s
+          WHERE s.status = 'ACTIVE'
+          ORDER BY xp DESC, completedStages DESC, streakDays DESC, s.created_at ASC
+          LIMIT ?
+        `).all(limit).map((r) => ({ ...r, isCurrentUser: r.id === auth.user.id }));
+
+        sendJson(res, 200, { ok: true, entries });
+        return true;
+      }
+
+      if (pathname === '/api/admin/stage-config' && method === 'PUT') {
+        const auth = requireAdmin(req, res, db);
+        if (!auth) return true;
+        const body = await readJsonBody(req);
+        const stageId = String(body.stageId || '').trim();
+        if (!stageId) {
+          sendJson(res, 400, { ok: false, message: 'stageId is required.' });
+          return true;
+        }
+        const now = new Date().toISOString();
+        db.prepare(`
+          INSERT INTO stage_configs (
+            stage_id, topic_id, unit_id, course_id, stage_number, title, subtitle,
+            passing_percent, xp_per_stage, published, force_unlocked, custom_payload, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(stage_id) DO UPDATE SET
+            title = excluded.title,
+            subtitle = excluded.subtitle,
+            passing_percent = excluded.passing_percent,
+            xp_per_stage = excluded.xp_per_stage,
+            published = excluded.published,
+            force_unlocked = excluded.force_unlocked,
+            custom_payload = COALESCE(excluded.custom_payload, stage_configs.custom_payload),
+            updated_at = excluded.updated_at
+        `).run(
+          stageId,
+          String(body.topicId || ''),
+          String(body.unitId || 'c-unit-1'),
+          body.courseId === 'cpp' ? 'cpp' : 'c',
+          Math.max(1, Number(body.stageNumber || 1)),
+          String(body.title || ''),
+          String(body.subtitle || ''),
+          Math.min(100, Math.max(1, Number(body.passingPercent || 60))),
+          Math.max(10, Number(body.xpPerStage || 100)),
+          body.published !== false ? 1 : 0,
+          body.forceUnlocked ? 1 : 0,
+          body.customPayload ? JSON.stringify(body.customPayload) : null,
+          now
+        );
+        sendJson(res, 200, { ok: true, stageId });
+        return true;
+      }
+
+      if (pathname === '/api/admin/learning-settings' && method === 'PUT') {
+        const auth = requireAdmin(req, res, db);
+        if (!auth) return true;
+        const body = await readJsonBody(req);
+        const now = new Date().toISOString();
+        db.prepare(`
+          INSERT INTO learning_settings (key, value, updated_at)
+          VALUES ('stage_lock', ?, ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+        `).run(JSON.stringify(body || { sequentialLockEnabled: true }), now);
+        sendJson(res, 200, { ok: true, settings: body });
+        return true;
+      }
+
+      if (pathname === '/api/admin/unit1-analytics' && method === 'GET') {
+        const auth = requireAdmin(req, res, db);
+        if (!auth) return true;
+        const students = db.prepare(`
+          SELECT
+            s.id,
+            s.full_name AS fullName,
+            s.email,
+            s.roll_number AS rollNumber,
+            s.status,
+            COALESCE(s.streak_days, 1) AS streakDays,
+            COALESCE((SELECT SUM(x.xp_amount) FROM xp_transactions x WHERE x.user_id = s.id), 0) AS totalXp,
+            COALESCE((SELECT COUNT(*) FROM stage_progress sp WHERE sp.user_id = s.id AND sp.unit_id = 'c-unit-1' AND sp.status = 'COMPLETED'), 0) AS unit1CompletedStages,
+            COALESCE((SELECT COUNT(*) FROM student_badges sb WHERE sb.user_id = s.id), 0) AS badgesCount
+          FROM students s
+          ORDER BY totalXp DESC, datetime(s.created_at) DESC
+        `).all();
+
+        const recentQuizzes = db.prepare(`
+          SELECT
+            qa.id,
+            s.full_name AS studentName,
+            s.roll_number AS rollNumber,
+            qa.quiz_id AS quizId,
+            qa.unit_id AS unitId,
+            qa.score,
+            qa.total_questions AS totalQuestions,
+            qa.passed,
+            qa.completed_at AS completedAt
+          FROM quiz_attempts qa
+          JOIN students s ON s.id = qa.user_id
+          ORDER BY datetime(qa.completed_at) DESC
+          LIMIT 25
+        `).all().map((q) => ({ ...q, passed: Boolean(q.passed) }));
+
+        sendJson(res, 200, { ok: true, students, recentQuizzes });
+        return true;
+      }
+
       sendJson(res, 404, { message: 'API route not found.' });
       return true;
     } catch (err) {

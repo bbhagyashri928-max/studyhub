@@ -510,4 +510,287 @@ export const backendApi = {
       body: JSON.stringify(attempt),
     });
   },
+
+  async getGamifiedState(courseId: CourseId = 'c'): Promise<{
+    stageProgress: Array<{
+      userId: string;
+      courseId: CourseId;
+      unitId: string;
+      topicId: string;
+      stageId: string;
+      status: 'LOCKED' | 'UNLOCKED' | 'IN_PROGRESS' | 'COMPLETED';
+      completedSections: string[];
+      bossScore: number;
+      bossMaxScore: number;
+      attemptsCount: number;
+      xpEarned: number;
+      completedAt?: string | null;
+      updatedAt: string;
+    }>;
+    totalXp: number;
+    xpTransactions: Array<{
+      id: string;
+      courseId: CourseId;
+      unitId: string;
+      stageId: string;
+      activityKey: string;
+      xpAmount: number;
+      reason: string;
+      createdAt: string;
+    }>;
+    badges: Array<{
+      id: string;
+      badgeCode: string;
+      title: string;
+      description: string;
+      icon: string;
+      earnedAt: string;
+    }>;
+    stageConfigs: Array<{
+      stageId: string;
+      topicId: string;
+      unitId: string;
+      courseId: CourseId;
+      stageNumber: number;
+      title: string;
+      subtitle: string;
+      passingPercent: number;
+      xpPerStage: number;
+      published: boolean;
+      forceUnlocked: boolean;
+      customPayload?: Record<string, unknown>;
+      updatedAt: string;
+    }>;
+    settings: { sequentialLockEnabled: boolean };
+  } | null> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return null;
+      const res = await callRpc<{
+        ok: boolean;
+        stageProgress?: any[];
+        totalXp?: number;
+        xpTransactions?: any[];
+        badges?: any[];
+        stageConfigs?: any[];
+        settings?: { sequentialLockEnabled: boolean };
+      }>('rpc_student_get_gamified_state', {
+        p_token: token,
+        p_course_id: courseId,
+      });
+      if (!res?.ok) return null;
+      return {
+        stageProgress: Array.isArray(res.stageProgress) ? res.stageProgress : [],
+        totalXp: Number(res.totalXp || 0),
+        xpTransactions: Array.isArray(res.xpTransactions) ? res.xpTransactions : [],
+        badges: Array.isArray(res.badges) ? res.badges : [],
+        stageConfigs: Array.isArray(res.stageConfigs) ? res.stageConfigs : [],
+        settings: res.settings || { sequentialLockEnabled: true },
+      };
+    }
+
+    const res = await fetch(`/api/student/gamified-state?courseId=${encodeURIComponent(courseId)}`, {
+      credentials: 'include',
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data?.ok) return null;
+    return data;
+  },
+
+  async submitStageActivity(payload: {
+    courseId: CourseId;
+    unitId: string;
+    topicId: string;
+    stageId: string;
+    activityKey: 'concept' | 'activity' | 'practice' | 'exam' | 'boss';
+    score?: number;
+    maxScore?: number;
+    passed?: boolean;
+  }): Promise<{
+    ok: boolean;
+    passed?: boolean;
+    awardedXp: number;
+    alreadyClaimed?: boolean;
+    totalXp: number;
+    newBadges: Array<{ badgeCode: string; title: string; icon: string }>;
+    stageProgress?: any;
+  }> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) {
+        return { ok: false, awardedXp: 0, totalXp: 0, newBadges: [] };
+      }
+      const res = await callRpc<any>('rpc_student_submit_stage_activity', {
+        p_token: token,
+        p_course_id: payload.courseId,
+        p_unit_id: payload.unitId,
+        p_topic_id: payload.topicId,
+        p_stage_id: payload.stageId,
+        p_activity_key: payload.activityKey,
+        p_score: payload.score ?? 0,
+        p_max_score: payload.maxScore ?? 0,
+        p_passed: payload.passed ?? true,
+      });
+      if (!res?.ok) {
+        return { ok: false, awardedXp: 0, totalXp: 0, newBadges: [] };
+      }
+      return {
+        ok: true,
+        passed: Boolean(res.passed),
+        awardedXp: Number(res.awardedXp || 0),
+        alreadyClaimed: Boolean(res.alreadyClaimed),
+        totalXp: Number(res.totalXp || 0),
+        newBadges: Array.isArray(res.newBadges) ? res.newBadges : [],
+        stageProgress: res.stageProgress,
+      };
+    }
+
+    const res = await fetch('/api/student/stage-activity', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      return { ok: false, awardedXp: 0, totalXp: 0, newBadges: [] };
+    }
+    return {
+      ok: true,
+      passed: Boolean(data.passed),
+      awardedXp: Number(data.awardedXp || 0),
+      alreadyClaimed: Boolean(data.alreadyClaimed),
+      totalXp: Number(data.totalXp || 0),
+      newBadges: Array.isArray(data.newBadges) ? data.newBadges : [],
+      stageProgress: data.stageProgress,
+    };
+  },
+
+  async getLeaderboard(limit: number = 25): Promise<Array<{
+    id: string;
+    fullName: string;
+    studentId: string;
+    avatarUrl: string;
+    streakDays: number;
+    xp: number;
+    completedStages: number;
+    badgesCount: number;
+    isCurrentUser: boolean;
+  }>> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return [];
+      const res = await callRpc<{ ok: boolean; entries?: any[] }>('rpc_get_leaderboard', {
+        p_token: token,
+        p_limit: limit,
+      });
+      return res?.ok && Array.isArray(res.entries) ? res.entries : [];
+    }
+
+    const res = await fetch(`/api/leaderboard?limit=${limit}`, { credentials: 'include' });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => null);
+    return data?.ok && Array.isArray(data.entries) ? data.entries : [];
+  },
+
+  async adminUpsertStageConfig(config: {
+    stageId: string;
+    topicId: string;
+    unitId: string;
+    courseId: CourseId;
+    stageNumber: number;
+    title: string;
+    subtitle?: string;
+    passingPercent?: number;
+    xpPerStage?: number;
+    published?: boolean;
+    forceUnlocked?: boolean;
+    customPayload?: Record<string, unknown>;
+  }): Promise<boolean> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return false;
+      const res = await callRpc<{ ok: boolean }>('rpc_admin_upsert_stage_config', {
+        p_token: token,
+        p_config: config,
+      });
+      return Boolean(res?.ok);
+    }
+
+    const res = await fetch('/api/admin/stage-config', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(config),
+    });
+    return res.ok;
+  },
+
+  async adminUpdateLearningSettings(settings: { sequentialLockEnabled: boolean }): Promise<boolean> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return false;
+      const res = await callRpc<{ ok: boolean }>('rpc_admin_update_learning_settings', {
+        p_token: token,
+        p_settings: settings,
+      });
+      return Boolean(res?.ok);
+    }
+
+    const res = await fetch('/api/admin/learning-settings', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    });
+    return res.ok;
+  },
+
+  async adminGetUnit1Analytics(): Promise<{
+    students: Array<{
+      id: string;
+      fullName: string;
+      email: string;
+      rollNumber: string;
+      status: string;
+      streakDays: number;
+      totalXp: number;
+      unit1CompletedStages: number;
+      badgesCount: number;
+    }>;
+    recentQuizzes: Array<{
+      id: string;
+      studentName: string;
+      rollNumber: string;
+      quizId: string;
+      unitId: string;
+      score: number;
+      totalQuestions: number;
+      passed: boolean;
+      completedAt: string;
+    }>;
+  } | null> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return null;
+      const res = await callRpc<any>('rpc_admin_get_unit1_analytics', {
+        p_token: token,
+      });
+      if (!res?.ok) return null;
+      return {
+        students: Array.isArray(res.students) ? res.students : [],
+        recentQuizzes: Array.isArray(res.recentQuizzes) ? res.recentQuizzes : [],
+      };
+    }
+
+    const res = await fetch('/api/admin/unit1-analytics', { credentials: 'include' });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data?.ok) return null;
+    return {
+      students: Array.isArray(data.students) ? data.students : [],
+      recentQuizzes: Array.isArray(data.recentQuizzes) ? data.recentQuizzes : [],
+    };
+  },
 };
