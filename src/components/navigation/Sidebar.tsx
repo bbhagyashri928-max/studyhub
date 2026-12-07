@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigation } from '@/context/NavigationContext';
 import { 
@@ -23,17 +23,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { currentUser, isAdmin, logout } = useAuth();
   const { location } = useNavigation();
-  const [isCDropdownOpen, setIsCDropdownOpen] = useState(true);
+  const [isCDropdownOpen, setIsCDropdownOpen] = useState(false);
   const [isCppDropdownOpen, setIsCppDropdownOpen] = useState(false);
-
-  // Auto-open the matching course section when user enters C++ or C views
-  useEffect(() => {
-    if (location.courseId === 'cpp' || currentRoute === 'course-cpp' || currentRoute === 'cpp-game') {
-      setIsCppDropdownOpen(true);
-    } else if (location.courseId === 'c' || currentRoute === 'course-c' || currentRoute === 'c-game') {
-      setIsCDropdownOpen(true);
-    }
-  }, [location.courseId, currentRoute]);
 
   const handleItemClick = (id: string) => {
     onNavigate(id);

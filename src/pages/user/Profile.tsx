@@ -49,10 +49,11 @@ export const Profile: React.FC = () => {
   };
 
   const sampleAvatars = [
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+    '/avatars/avatar-1.jpg',
+    '/avatars/avatar-2.jpg',
+    '/avatars/avatar-3.jpg',
+    '/avatars/avatar-4.jpg',
+    '/avatars/avatar-5.jpg',
   ];
 
   const totalCertifiedUnits = cProgress.completedUnitIds.length + cppProgress.completedUnitIds.length;
@@ -84,7 +85,7 @@ export const Profile: React.FC = () => {
         {/* Profile Stats Quick Banner */}
         <div className="flex flex-col sm:flex-row items-center gap-6 pb-8 border-b border-navy-100 dark:border-navy-800">
           <img
-            src={avatarUrl || sampleAvatars[0]}
+            src={avatarUrl || '/default-avatar.jpg'}
             alt={fullName}
             className="w-24 h-24 rounded-2xl object-cover ring-4 ring-teal-500/20 shadow-soft"
           />

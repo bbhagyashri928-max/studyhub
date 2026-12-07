@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { UserProfile } from '@/types';
+import { DeveloperCredit } from '@/components/common/DeveloperCredit';
 import {
   Mail,
   Hash,
@@ -142,6 +143,9 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
           <span className="text-slate-400">Accounts are managed by Academy Admin</span>
         </div>
       </div>
+
+      {/* VB Developers Footer Credit */}
+      <DeveloperCredit variant="login" />
     </div>
   );
 };

@@ -76,7 +76,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ onNavigate }) => {
       id: currentUser?.id || 'user-student-1',
       name: currentUser?.fullName || 'CodeViva Student',
       studentId: currentUser?.studentId || 'CV-STUDENT',
-      avatarUrl: currentUser?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      avatarUrl: currentUser?.avatarUrl || '/default-avatar.jpg',
       xp: userXP,
       streakDays: currentUser?.streakDays || 1,
       solvedPracticals: userCompletedPracticals,
@@ -106,9 +106,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ onNavigate }) => {
             id: row.id,
             name: row.fullName,
             studentId: row.studentId,
-            avatarUrl:
-              row.avatarUrl ||
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+            avatarUrl: row.avatarUrl || '/default-avatar.jpg',
             xp: row.xp,
             streakDays: row.streakDays || 1,
             solvedPracticals: row.completedStages,
@@ -171,7 +169,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ onNavigate }) => {
             <div className="relative">
               <div className="w-14 h-14 rounded-2xl overflow-hidden ring-2 ring-amber-400 shadow-md">
                 <img 
-                  src={currentUser?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'} 
+                  src={currentUser?.avatarUrl || '/default-avatar.jpg'} 
                   alt="Your Profile" 
                   className="w-full h-full object-cover"
                 />

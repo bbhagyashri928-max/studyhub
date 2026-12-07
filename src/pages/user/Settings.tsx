@@ -2,55 +2,31 @@ import React, { useState } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { BackButton } from '@/components/common/BackButton';
-import { Sun, Moon, Bell, Lock, ShieldCheck, Check, AlertCircle } from 'lucide-react';
+import { DeveloperCredit } from '@/components/common/DeveloperCredit';
+import { Sun, Moon, Check, HelpCircle, Info, LogOut, ChevronDown } from 'lucide-react';
 
 export const Settings: React.FC = () => {
   const { theme, setTheme } = useTheme();
-  const { currentUser, isAdmin, setPrivatePassword } = useAuth();
+  const { logout } = useAuth();
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
 
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [labReminders, setLabReminders] = useState(true);
-  const [currentCred, setCurrentCred] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordStatus, setPasswordStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [isUpdating, setIsUpdating] = useState(false);
-
-  const handlePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordStatus(null);
-
-    if (newPassword.length < 6) {
-      setPasswordStatus({ type: 'error', text: 'Private password must be at least 6 characters long.' });
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setPasswordStatus({ type: 'error', text: 'New password and confirmation do not match.' });
-      return;
-    }
-
-    setIsUpdating(true);
-    try {
-      const res = await setPrivatePassword(currentCred, newPassword);
-      if (res.success) {
-        setPasswordStatus({
-          type: 'success',
-          text: res.message || 'Private password saved! Use it on your next login.',
-        });
-        setCurrentCred('');
-        setNewPassword('');
-        setConfirmPassword('');
-      } else {
-        setPasswordStatus({
-          type: 'error',
-          text: res.message || 'Could not update password. Please verify your current credential.',
-        });
-      }
-    } finally {
-      setIsUpdating(false);
-    }
-  };
+  const supportItems = [
+    {
+      question: 'Login & Assigned Roll Number Issues',
+      answer:
+        'Use the registered email address and roll number assigned by your academy administrator. If your credentials do not match or your account needs updates, contact your administrator.',
+    },
+    {
+      question: 'Courses, Units & Practical Lab',
+      answer:
+        'Explore C and C++ syllabus units, interactive game stages, downloadable PDF notes, and live coding practicals from the sidebar or dashboard.',
+    },
+    {
+      question: 'Theme & Display Preferences',
+      answer:
+        'Switch anytime between Soft Ivory (Default Light) and Midnight Navy (Dark) above. Your selected theme is saved automatically.',
+    },
+  ];
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-in fade-in duration-200">
@@ -69,7 +45,7 @@ export const Settings: React.FC = () => {
           Settings & Preferences
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Configure appearance theme, study notifications, and security credentials.
+          Configure appearance theme, help resources, and account preferences.
         </p>
       </div>
 
@@ -98,7 +74,6 @@ export const Settings: React.FC = () => {
                 <Sun className="w-5 h-5 text-amber-500" />
                 <div>
                   <p className="text-sm font-bold">Soft Ivory (Default Light)</p>
-                  <p className="text-[11px] text-slate-400">#F8F6F0 study-friendly palette</p>
                 </div>
               </div>
               {theme === 'light' && <Check className="w-4 h-4 text-teal-600" />}
@@ -116,7 +91,6 @@ export const Settings: React.FC = () => {
                 <Moon className="w-5 h-5 text-indigo-400" />
                 <div>
                   <p className="text-sm font-bold">Midnight Navy (Dark)</p>
-                  <p className="text-[11px] text-slate-400">#14243A deep focus mode</p>
                 </div>
               </div>
               {theme === 'dark' && <Check className="w-4 h-4 text-teal-600" />}
@@ -124,146 +98,85 @@ export const Settings: React.FC = () => {
           </div>
         </div>
 
-        {/* Notifications */}
+        {/* Help & Support Section */}
         <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 shadow-soft">
-          <div className="flex items-center gap-2 mb-4">
-            <Bell className="w-5 h-5 text-teal-500" />
-            <h3 className="font-bold text-base text-navy-900 dark:text-white">Study Notifications</h3>
+          <div className="flex items-center gap-2 mb-2">
+            <HelpCircle className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+            <h3 className="font-bold text-base text-navy-900 dark:text-white">Help & Support</h3>
           </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+            Quick guidance for common questions or reaching out to your CodeViva academy administrator.
+          </p>
 
-          <div className="space-y-4 divide-y divide-navy-100 dark:divide-navy-800 text-xs">
-            <div className="flex items-center justify-between pt-2">
-              <div>
-                <p className="font-bold text-navy-900 dark:text-white">Academy Announcements</p>
-                <p className="text-slate-400">Receive alerts when instructors post course updates or new practicals.</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={emailAlerts}
-                onChange={e => setEmailAlerts(e.target.checked)}
-                className="w-4 h-4 accent-teal-500 rounded"
-              />
-            </div>
-
-            <div className="flex items-center justify-between pt-4">
-              <div>
-                <p className="font-bold text-navy-900 dark:text-white">Daily Streak Reminders</p>
-                <p className="text-slate-400">Get gentle study notifications to preserve your active learning streak.</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={labReminders}
-                onChange={e => setLabReminders(e.target.checked)}
-                className="w-4 h-4 accent-teal-500 rounded"
-              />
-            </div>
+          <div className="space-y-2.5">
+            {supportItems.map((item, idx) => {
+              const isOpen = openFaqIndex === idx;
+              return (
+                <div
+                  key={item.question}
+                  className="rounded-2xl border border-slate-200/80 dark:border-navy-800 bg-slate-50/70 dark:bg-navy-950/60 overflow-hidden transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                    className="w-full px-4 py-3 flex items-center justify-between text-left text-xs font-bold text-navy-900 dark:text-white hover:bg-slate-100/70 dark:hover:bg-navy-900/60 transition-colors"
+                  >
+                    <span>{item.question}</span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180 text-teal-600' : ''
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-4 pb-3 pt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {item.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Private Password Security Setup / Change */}
-        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 shadow-soft space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <Lock className="w-5 h-5 text-emerald-600 dark:text-teal-400" />
-                <h3 className="font-bold text-base text-navy-900 dark:text-white">
-                  {currentUser?.hasPrivatePassword || isAdmin
-                    ? 'Change Private Password'
-                    : 'Set Up Private Password'}
-                </h3>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {currentUser?.hasPrivatePassword || isAdmin
-                  ? 'Update your private account password.'
-                  : 'For stronger security, establish a private password instead of relying only on your roll number.'}
-              </p>
+        {/* About CodeViva Section */}
+        <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 shadow-soft">
+          <div className="flex items-center gap-2 mb-3">
+            <Info className="w-5 h-5 text-emerald-600 dark:text-teal-400" />
+            <h3 className="font-bold text-base text-navy-900 dark:text-white">About CodeViva</h3>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
+            CodeViva is an interactive C and C++ programming study platform designed to help students master core concepts through structured units, visual game quests, practical lab exercises, and unit quizzes.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-navy-800">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Platform</p>
+              <p className="font-bold text-navy-900 dark:text-white mt-0.5">CodeViva Academy</p>
             </div>
-            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 flex-shrink-0 ${
-              currentUser?.hasPrivatePassword || isAdmin
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-            }`}>
-              <ShieldCheck className="w-3 h-3" />
-              <span>{currentUser?.hasPrivatePassword || isAdmin ? 'Private Password Active' : 'Initial Roll Login'}</span>
-            </span>
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-navy-800">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Version</p>
+              <p className="font-bold text-navy-900 dark:text-white mt-0.5">v1.0.0</p>
+            </div>
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-navy-950 border border-slate-200/80 dark:border-navy-800">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tracks</p>
+              <p className="font-bold text-navy-900 dark:text-white mt-0.5">C & C++ Programming</p>
+            </div>
           </div>
 
-          {passwordStatus && (
-            <div className={`p-3 rounded-xl border text-xs font-medium flex items-center gap-2 ${
-              passwordStatus.type === 'success'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-                : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
-            }`}>
-              {passwordStatus.type === 'success' ? (
-                <Check className="w-4 h-4 flex-shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              )}
-              <span>{passwordStatus.text}</span>
-            </div>
-          )}
+          <DeveloperCredit variant="card" />
+        </div>
 
-          <form onSubmit={handlePasswordSubmit} className="space-y-4 max-w-md text-xs">
-            <div>
-              <label className="block text-slate-500 font-bold uppercase tracking-wider mb-1">
-                {currentUser?.hasPrivatePassword || isAdmin
-                  ? 'Current Password'
-                  : 'Assigned Roll Number (Current Credential)'}
-              </label>
-              <input
-                type="password"
-                required
-                value={currentCred}
-                onChange={e => setCurrentCred(e.target.value)}
-                placeholder={
-                  currentUser?.hasPrivatePassword || isAdmin
-                    ? 'Enter current password'
-                    : 'Enter your assigned roll number'
-                }
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 outline-none focus:border-emerald-600 text-navy-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-slate-500 font-bold uppercase tracking-wider mb-1">
-                New Private Password
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                placeholder="At least 6 characters (not your roll number)"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 outline-none focus:border-emerald-600 text-navy-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-slate-500 font-bold uppercase tracking-wider mb-1">
-                Confirm New Private Password
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new private password"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 outline-none focus:border-emerald-600 text-navy-900 dark:text-white"
-              />
-            </div>
-
-            <div className="flex items-center justify-end pt-2">
-              <button
-                type="submit"
-                disabled={isUpdating}
-                className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition-all shadow-sm disabled:opacity-50"
-              >
-                {isUpdating ? 'Saving...' : 'Save Private Password'}
-              </button>
-            </div>
-          </form>
+        {/* Logout Section */}
+        <div className="pt-2">
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 font-bold text-sm shadow-2xs transition-all active:scale-[0.99]"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Logout</span>
+          </button>
         </div>
 
       </div>

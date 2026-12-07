@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
 import { useBackInterceptor } from '@/context/NavigationContext';
+import { DeveloperCredit } from '@/components/common/DeveloperCredit';
 import { db } from '@/services/db';
 import { 
   BookOpen, ArrowRight, CheckCircle2, 
   FileText, Zap, BarChart2, Award, 
-  X, ShieldCheck
+  X
 } from 'lucide-react';
 
 interface DashboardProps {
@@ -14,14 +14,12 @@ interface DashboardProps {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
-  const { currentUser } = useAuth();
   const { 
     getCProgressPercentage, 
     getCppProgressPercentage, 
   } = useProgress();
 
   const [isAchievementModalOpen, setIsAchievementModalOpen] = useState(false);
-  const [dismissedPasswordBanner, setDismissedPasswordBanner] = useState(false);
 
   useBackInterceptor(isAchievementModalOpen, () => setIsAchievementModalOpen(false));
 
@@ -30,33 +28,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
 
   return (
     <div className="max-w-[1520px] w-full max-w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-5 space-y-4 sm:space-y-5 overflow-x-hidden animate-in fade-in duration-200">
-      
-      {/* Optional Security Notice when logging in with initial Roll Number */}
-      {currentUser && currentUser.role === 'STUDENT' && !currentUser.hasPrivatePassword && !dismissedPasswordBanner && (
-        <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5 text-emerald-950 dark:text-emerald-200">
-            <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-teal-400 flex-shrink-0" />
-            <span>
-              <strong>Security Tip:</strong> Establish a private password in Settings so your assigned roll number is not used as your login secret.
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => onNavigate('settings')}
-              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition-colors"
-            >
-              Set Private Password
-            </button>
-            <button
-              onClick={() => setDismissedPasswordBanner(true)}
-              aria-label="Dismiss security notice"
-              className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
       
       {/* =========================================================================
           1. TOP ACTION BAR (Strictly One Line on Mobile & Desktop)
@@ -375,6 +346,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
 
         </div>
       </section>
+
+      {/* VB Developers Credit Footer */}
+      <DeveloperCredit variant="footer" />
 
       {/* Quick Achievement Pop-up Modal */}
       {isAchievementModalOpen && (
