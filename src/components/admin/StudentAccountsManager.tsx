@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { UserProfile } from '@/types';
+import { AdminOverviewStats, backendApi } from '@/services/backendApi';
 import {
   UserPlus,
   Search,
@@ -16,13 +17,6 @@ import {
   Copy,
   Check,
 } from 'lucide-react';
-
-interface AdminOverviewStats {
-  totalStudents: number;
-  activeStudents: number;
-  inactiveStudents: number;
-  recentStudents: UserProfile[];
-}
 
 interface StudentAccountsManagerProps {
   showOverviewCards?: boolean;
@@ -79,23 +73,15 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
 
   const fetchData = useCallback(async () => {
     try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) params.set('q', searchQuery.trim());
-      if (statusFilter !== 'all') params.set('status', statusFilter);
-
-      const [ovRes, listRes] = await Promise.all([
-        fetch('/api/admin/overview', { credentials: 'include' }),
-        fetch(`/api/admin/students?${params.toString()}`, { credentials: 'include' }),
+      const [ovData, studentList] = await Promise.all([
+        backendApi.adminGetOverview(),
+        backendApi.adminListStudents(searchQuery, statusFilter),
       ]);
 
-      if (ovRes.ok) {
-        const ovData = await ovRes.json();
+      if (ovData) {
         setOverview(ovData);
       }
-      if (listRes.ok) {
-        const listData = await listRes.json();
-        setStudents(Array.isArray(listData.students) ? listData.students : []);
-      }
+      setStudents(studentList);
     } catch {
       showToast('error', 'Failed to load student accounts from server.');
     } finally {
@@ -122,19 +108,13 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/admin/students', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName,
-          email,
-          rollNumber,
-          status: createForm.status,
-        }),
+      const data = await backendApi.adminCreateStudent({
+        fullName,
+        email,
+        rollNumber,
+        status: createForm.status,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!data.ok) {
         setCreateError(data.message || 'Unable to create student account.');
         return;
       }
@@ -168,19 +148,13 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
     setIsSubmitting(true);
 
     try {
-      const res = await fetch(`/api/admin/students/${encodeURIComponent(editingStudent.id)}`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName: editForm.fullName.trim(),
-          email: editForm.email.trim().toLowerCase(),
-          rollNumber: editForm.rollNumber.trim(),
-          status: editForm.status,
-        }),
+      const data = await backendApi.adminUpdateStudent(editingStudent.id, {
+        fullName: editForm.fullName.trim(),
+        email: editForm.email.trim().toLowerCase(),
+        rollNumber: editForm.rollNumber.trim(),
+        status: editForm.status,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!data.ok) {
         setEditError(data.message || 'Failed to update student account.');
         return;
       }
@@ -198,14 +172,8 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
   const handleToggleStatus = async (student: UserProfile) => {
     const nextStatus = student.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
     try {
-      const res = await fetch(`/api/admin/students/${encodeURIComponent(student.id)}`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const data = await backendApi.adminUpdateStudent(student.id, { status: nextStatus });
+      if (!data.ok) {
         showToast('error', data.message || 'Failed to change account status.');
         return;
       }
@@ -229,12 +197,8 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
     }
 
     try {
-      const res = await fetch(`/api/admin/students/${encodeURIComponent(student.id)}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const data = await backendApi.adminDeleteStudent(student.id);
+      if (!data.ok) {
         showToast('error', data.message || 'Failed to delete student account.');
         return;
       }
@@ -250,24 +214,15 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
     mode: 'reset-code' | 'roll-number'
   ) => {
     try {
-      const res = await fetch(
-        `/api/admin/students/${encodeURIComponent(student.id)}/reset-password`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mode }),
-        }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      const data = await backendApi.adminResetStudentPassword(student.id, mode);
+      if (!data.ok) {
         showToast('error', data.message || 'Failed to reset credentials.');
         return;
       }
       setResetResult({
         student,
         resetCode: data.resetCode,
-        message: data.message,
+        message: data.message || 'Credentials updated successfully.',
       });
       setCopiedCode(false);
       await fetchData();

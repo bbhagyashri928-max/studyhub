@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { StudentProgress, Bookmark, QuizAttempt, CourseId } from '@/types';
 import { db } from '@/services/db';
+import { backendApi } from '@/services/backendApi';
 import { useAuth } from './AuthContext';
 
 interface GlobalSearchResult {
@@ -49,12 +50,12 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setQuizAttempts(db.getQuizAttempts(currentUser.id));
   }, [currentUser]);
 
-  // Sync student progress from backend SQLite on login/refresh
+  // Sync student progress from cloud/backend database on login/refresh
   useEffect(() => {
     refreshData();
     if (currentUser && currentUser.role === 'STUDENT') {
-      fetch('/api/student/progress', { credentials: 'include' })
-        .then((res) => (res.ok ? res.json() : null))
+      backendApi
+        .studentGetProgress()
         .then((data) => {
           if (!data) return;
           if (Array.isArray(data.progress)) {
@@ -68,6 +69,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               if (!existing) db.saveQuizAttempt(qa);
             });
           }
+          refreshData();
         })
         .catch(() => {
           // fallback to cached local progress if offline
@@ -80,12 +82,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const syncProgressToServer = (courseId: CourseId, prog: StudentProgress) => {
     if (!currentUser || currentUser.role !== 'STUDENT') return;
-    fetch(`/api/student/progress/${courseId}`, {
-      method: 'PUT',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(prog),
-    }).catch(() => {
+    backendApi.studentUpsertProgress(courseId, prog).catch(() => {
       // keep silent if offline
     });
   };
@@ -216,12 +213,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setQuizAttempts(db.getQuizAttempts(currentUser.id));
 
     if (currentUser.role === 'STUDENT') {
-      fetch('/api/student/quiz-attempt', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fullAttempt),
-      }).catch(() => {});
+      backendApi.studentRecordQuizAttempt(fullAttempt).catch(() => {});
     }
 
     // If passed, mark unit as completed if all topics also done

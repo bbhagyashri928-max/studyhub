@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserProfile } from '@/types';
+import { backendApi } from '@/services/backendApi';
 
 interface AuthResult {
   success: boolean;
@@ -28,17 +29,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshSession = useCallback(async () => {
     try {
-      const res = await fetch('/api/auth/me', {
-        method: 'GET',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
-      if (!res.ok) {
-        setCurrentUser(null);
-        return;
-      }
-      const data = await res.json();
-      setCurrentUser(data.user || null);
+      const user = await backendApi.getSessionUser();
+      setCurrentUser(user);
     } catch {
       setCurrentUser(null);
     } finally {
@@ -52,23 +44,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (email: string, credential: string): Promise<AuthResult> => {
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), credential: credential.trim() }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.user) {
+      const result = await backendApi.login(email, credential);
+      if (!result.ok || !result.user) {
         return {
           success: false,
-          message: data.message || 'Invalid email or roll number. Please check your credentials.',
+          message: result.message || 'Invalid email or roll number. Please check your credentials.',
         };
       }
 
-      setCurrentUser(data.user);
-      return { success: true, user: data.user };
+      setCurrentUser(result.user);
+      return { success: true, user: result.user };
     } catch {
       return {
         success: false,
@@ -79,10 +64,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = async (): Promise<void> => {
     try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        credentials: 'include',
-      });
+      await backendApi.logout();
     } catch {
       // Clear client state even if request fails
     }
@@ -98,20 +80,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setPrivatePassword = async (currentCredential: string, newPassword: string): Promise<AuthResult> => {
     try {
-      const res = await fetch('/api/auth/set-password', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentCredential, newPassword }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return { success: false, message: data.message || 'Failed to update private password.' };
+      const result = await backendApi.setPrivatePassword(currentCredential, newPassword);
+      if (!result.ok) {
+        return { success: false, message: result.message || 'Failed to update private password.' };
       }
-      if (data.user) {
-        setCurrentUser(data.user);
+      if (result.user) {
+        setCurrentUser(result.user);
       }
-      return { success: true, user: data.user, message: data.message };
+      return { success: true, user: result.user, message: result.message };
     } catch {
       return { success: false, message: 'Network error while updating password.' };
     }
@@ -123,17 +99,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     newPassword: string
   ): Promise<AuthResult> => {
     try {
-      const res = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, resetCode, newPassword }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        return { success: false, message: data.message || 'Failed to reset password.' };
+      const result = await backendApi.resetPasswordWithCode(email, resetCode, newPassword);
+      if (!result.ok) {
+        return { success: false, message: result.message || 'Failed to reset password.' };
       }
-      return { success: true, message: data.message };
+      return { success: true, message: result.message };
     } catch {
       return { success: false, message: 'Network error while resetting password.' };
     }
@@ -144,16 +114,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): Promise<boolean> => {
     if (!currentUser) return false;
     try {
-      const res = await fetch('/api/auth/profile', {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-      if (!res.ok) return false;
-      const data = await res.json();
-      if (data.user) {
-        setCurrentUser(data.user);
+      const result = await backendApi.updateProfile(currentUser, updates);
+      if (result.ok && result.user) {
+        setCurrentUser(result.user);
         return true;
       }
       return false;
