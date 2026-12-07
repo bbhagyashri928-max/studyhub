@@ -84,6 +84,7 @@ export const AppContent: React.FC = () => {
 
   // Handle generic string or deep-link navigation
   const handleNavigate = (route: string) => {
+    setIsMobileNavOpen(false);
     navigate(route);
   };
 
@@ -224,7 +225,7 @@ export const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-ivory-200 dark:bg-navy-950 flex transition-colors">
+    <div className="min-h-screen min-h-[100dvh] w-full max-w-full overflow-x-hidden bg-ivory-200 dark:bg-navy-950 flex transition-colors">
       
       {/* Permanent / Drawer Sidebar */}
       <Sidebar
@@ -243,7 +244,7 @@ export const AppContent: React.FC = () => {
         />
 
         {/* Scrollable Page Body with generous bottom margin to clear the bottom dock */}
-        <main className="flex-1 w-full max-w-full overflow-x-hidden pb-28 sm:pb-32">
+        <main className="flex-1 w-full max-w-full overflow-x-hidden pb-[calc(7rem+env(safe-area-inset-bottom,0px))] sm:pb-32">
           {renderCurrentView()}
         </main>
 

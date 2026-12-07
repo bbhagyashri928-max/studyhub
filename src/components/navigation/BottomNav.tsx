@@ -105,7 +105,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentRoute, onNavigate }
   ];
 
   return (
-    <div className="fixed bottom-3 sm:bottom-5 left-0 right-0 lg:left-64 z-40 flex justify-center items-center pointer-events-none px-3 sm:px-6">
+    <div className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] left-0 right-0 lg:left-64 z-40 flex justify-center items-center pointer-events-none px-3 sm:px-6">
       {/* Floating Modern Glass Dock */}
       <nav 
         role="navigation"
