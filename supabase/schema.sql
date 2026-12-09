@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS public.students (
   full_name TEXT NOT NULL,
   email TEXT NOT NULL,
   roll_number TEXT NOT NULL,
+  division TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE')),
   credential_hash TEXT NOT NULL,
   has_private_password BOOLEAN NOT NULL DEFAULT false,
@@ -47,6 +48,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_students_email_lower
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_students_roll_lower
   ON public.students (lower(roll_number));
+
+ALTER TABLE public.students
+  ADD COLUMN IF NOT EXISTS division TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS public.sessions (
   token_hash TEXT PRIMARY KEY,
@@ -148,6 +152,7 @@ AS $$
     'fullName', r.full_name,
     'studentId', r.roll_number,
     'rollNumber', r.roll_number,
+    'division', COALESCE(r.division, ''),
     'role', 'STUDENT',
     'avatarUrl', COALESCE(r.avatar_url, ''),
     'bio', COALESCE(r.bio, ''),
@@ -529,7 +534,8 @@ $$;
 CREATE OR REPLACE FUNCTION public.rpc_admin_list_students(
   p_token TEXT,
   p_query TEXT DEFAULT '',
-  p_status TEXT DEFAULT 'all'
+  p_status TEXT DEFAULT 'all',
+  p_division TEXT DEFAULT 'all'
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -540,6 +546,7 @@ DECLARE
   v_sess RECORD;
   v_q TEXT := lower(trim(COALESCE(p_query, '')));
   v_status TEXT := upper(trim(COALESCE(p_status, 'all')));
+  v_division TEXT := lower(trim(COALESCE(p_division, 'all')));
   v_students JSONB;
 BEGIN
   SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
@@ -552,11 +559,13 @@ BEGIN
   FROM (
     SELECT * FROM public.students
     WHERE (v_status NOT IN ('ACTIVE', 'INACTIVE') OR status = v_status)
+      AND (v_division = '' OR v_division = 'all' OR lower(COALESCE(division, '')) = v_division)
       AND (
         v_q = '' OR
         lower(full_name) LIKE '%' || v_q || '%' OR
         lower(email) LIKE '%' || v_q || '%' OR
-        lower(roll_number) LIKE '%' || v_q || '%'
+        lower(roll_number) LIKE '%' || v_q || '%' OR
+        lower(COALESCE(division, '')) LIKE '%' || v_q || '%'
       )
     ORDER BY created_at DESC
   ) s;
@@ -570,7 +579,8 @@ CREATE OR REPLACE FUNCTION public.rpc_admin_create_student(
   p_full_name TEXT,
   p_email TEXT,
   p_roll_number TEXT,
-  p_status TEXT DEFAULT 'ACTIVE'
+  p_status TEXT DEFAULT 'ACTIVE',
+  p_division TEXT DEFAULT ''
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -582,6 +592,7 @@ DECLARE
   v_name TEXT := trim(COALESCE(p_full_name, ''));
   v_email TEXT := lower(trim(COALESCE(p_email, '')));
   v_roll TEXT := trim(COALESCE(p_roll_number, ''));
+  v_division TEXT := trim(COALESCE(p_division, ''));
   v_status TEXT := upper(trim(COALESCE(p_status, 'ACTIVE')));
   v_id TEXT;
   v_student public.students;
@@ -614,11 +625,11 @@ BEGIN
   v_id := 'stu-' || extensions.gen_random_uuid()::TEXT;
 
   INSERT INTO public.students (
-    id, full_name, email, roll_number, status,
+    id, full_name, email, roll_number, division, status,
     credential_hash, has_private_password, bio, created_by_admin_id
   )
   VALUES (
-    v_id, v_name, v_email, v_roll, v_status,
+    v_id, v_name, v_email, v_roll, v_division, v_status,
     extensions.crypt(v_roll, extensions.gen_salt('bf')),
     false,
     'Student enrolled in CodeViva C & C++ Academy.',
@@ -644,7 +655,8 @@ CREATE OR REPLACE FUNCTION public.rpc_admin_update_student(
   p_full_name TEXT DEFAULT NULL,
   p_email TEXT DEFAULT NULL,
   p_roll_number TEXT DEFAULT NULL,
-  p_status TEXT DEFAULT NULL
+  p_status TEXT DEFAULT NULL,
+  p_division TEXT DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -657,6 +669,7 @@ DECLARE
   v_name TEXT;
   v_email TEXT;
   v_roll TEXT;
+  v_division TEXT;
   v_status TEXT;
   v_cred_hash TEXT;
 BEGIN
@@ -673,6 +686,10 @@ BEGIN
   v_name := COALESCE(NULLIF(trim(p_full_name), ''), v_existing.full_name);
   v_email := lower(COALESCE(NULLIF(trim(p_email), ''), v_existing.email));
   v_roll := COALESCE(NULLIF(trim(p_roll_number), ''), v_existing.roll_number);
+  v_division := CASE
+    WHEN p_division IS NULL THEN COALESCE(v_existing.division, '')
+    ELSE trim(p_division)
+  END;
   v_status := upper(COALESCE(NULLIF(trim(p_status), ''), v_existing.status));
 
   IF v_status NOT IN ('ACTIVE', 'INACTIVE') THEN
@@ -700,6 +717,7 @@ BEGIN
   SET full_name = v_name,
       email = v_email,
       roll_number = v_roll,
+      division = v_division,
       status = v_status,
       credential_hash = v_cred_hash,
       updated_at = now()

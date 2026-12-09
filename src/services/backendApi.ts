@@ -268,7 +268,8 @@ export const backendApi = {
 
   async adminListStudents(
     query: string,
-    statusFilter: 'all' | 'ACTIVE' | 'INACTIVE'
+    statusFilter: 'all' | 'ACTIVE' | 'INACTIVE',
+    divisionFilter = 'all'
   ): Promise<UserProfile[]> {
     if (this.isCloudMode()) {
       const token = getStoredToken();
@@ -279,6 +280,7 @@ export const backendApi = {
           p_token: token,
           p_query: query.trim(),
           p_status: statusFilter,
+          p_division: divisionFilter,
         }
       );
       return res?.ok && Array.isArray(res.students) ? res.students : [];
@@ -287,6 +289,7 @@ export const backendApi = {
     const params = new URLSearchParams();
     if (query.trim()) params.set('q', query.trim());
     if (statusFilter !== 'all') params.set('status', statusFilter);
+    if (divisionFilter !== 'all') params.set('division', divisionFilter);
 
     const res = await fetch(`/api/admin/students?${params.toString()}`, {
       credentials: 'include',
@@ -300,6 +303,7 @@ export const backendApi = {
     fullName: string;
     email: string;
     rollNumber: string;
+    division?: string;
     status: 'ACTIVE' | 'INACTIVE';
   }): Promise<{ ok: boolean; student?: UserProfile; message?: string }> {
     if (this.isCloudMode()) {
@@ -313,6 +317,7 @@ export const backendApi = {
           p_email: payload.email,
           p_roll_number: payload.rollNumber,
           p_status: payload.status,
+          p_division: payload.division ?? '',
         }
       );
       if (!res?.ok) {
@@ -344,6 +349,7 @@ export const backendApi = {
       fullName?: string;
       email?: string;
       rollNumber?: string;
+      division?: string;
       status?: 'ACTIVE' | 'INACTIVE';
     }
   ): Promise<{ ok: boolean; student?: UserProfile; message?: string }> {
@@ -359,6 +365,7 @@ export const backendApi = {
           p_email: payload.email ?? null,
           p_roll_number: payload.rollNumber ?? null,
           p_status: payload.status ?? null,
+          p_division: payload.division ?? null,
         }
       );
       if (!res?.ok) {

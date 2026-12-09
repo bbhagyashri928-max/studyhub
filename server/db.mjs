@@ -50,6 +50,7 @@ export function getDatabase() {
       full_name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE COLLATE NOCASE,
       roll_number TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      division TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'INACTIVE')),
       credential_hash TEXT NOT NULL,
       credential_salt TEXT NOT NULL,
@@ -181,10 +182,23 @@ export function getDatabase() {
   `);
 
   seedDefaultAdmin(db);
+  ensureStudentDivisionColumn(db);
   purgeExpiredSessions(db);
 
   dbInstance = db;
   return dbInstance;
+}
+
+function ensureStudentDivisionColumn(db) {
+  try {
+    const cols = db.prepare('PRAGMA table_info(students)').all();
+    const hasDivision = cols.some((col) => col.name === 'division');
+    if (!hasDivision) {
+      db.exec("ALTER TABLE students ADD COLUMN division TEXT NOT NULL DEFAULT '';");
+    }
+  } catch {
+    // ignore if table missing
+  }
 }
 
 function seedDefaultAdmin(db) {
@@ -253,6 +267,7 @@ export function sanitizeStudent(row) {
     fullName: row.full_name,
     studentId: row.roll_number,
     rollNumber: row.roll_number,
+    division: row.division || '',
     role: 'STUDENT',
     avatarUrl: row.avatar_url || '',
     bio: row.bio || '',

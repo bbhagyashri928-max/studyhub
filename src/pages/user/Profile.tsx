@@ -3,7 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
 import { useNavigation } from '@/context/NavigationContext';
 import { BackButton } from '@/components/common/BackButton';
-import { User, Mail, Hash, BookOpen, Flame, Award, Save, Check } from 'lucide-react';
+import { User, Mail, Hash, Layers, BookOpen, Flame, Award, Save, Check } from 'lucide-react';
 
 export const Profile: React.FC = () => {
   const { currentUser, updateProfile } = useAuth();
@@ -95,8 +95,13 @@ export const Profile: React.FC = () => {
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-400">
                 {currentUser?.role}
               </span>
+              {currentUser?.division && (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+                  {currentUser.division}
+                </span>
+              )}
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">{currentUser?.email} • Roll No: {currentUser?.rollNumber || currentUser?.studentId || 'Not assigned'}</p>
+            <p className="text-xs text-slate-400 mt-0.5">{currentUser?.email} • Roll No: {currentUser?.rollNumber || currentUser?.studentId || 'Not assigned'}{currentUser?.division ? ` • ${currentUser.division}` : ''}</p>
             
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 mt-3 text-xs">
               <span className="flex items-center gap-1.5 font-bold text-coral-600">
@@ -169,18 +174,35 @@ export const Profile: React.FC = () => {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-              Email Address (Permanent Academic ID)
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-              <input
-                type="email"
-                disabled
-                value={currentUser?.email || ''}
-                className="w-full pl-10 pr-4 py-2 text-xs rounded-xl bg-slate-100 dark:bg-navy-950/40 border border-slate-200 dark:border-navy-800 text-slate-400 cursor-not-allowed outline-none"
-              />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                Email Address (Permanent Academic ID)
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="email"
+                  disabled
+                  value={currentUser?.email || ''}
+                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl bg-slate-100 dark:bg-navy-950/40 border border-slate-200 dark:border-navy-800 text-slate-400 cursor-not-allowed outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                Student Division
+              </label>
+              <div className="relative">
+                <Layers className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  disabled
+                  value={currentUser?.division || 'Not assigned'}
+                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl bg-slate-100 dark:bg-navy-950/40 border border-slate-200 dark:border-navy-800 text-slate-500 dark:text-slate-400 cursor-not-allowed outline-none font-semibold"
+                />
+              </div>
             </div>
           </div>
 

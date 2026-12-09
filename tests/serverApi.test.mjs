@@ -94,12 +94,36 @@ describe('CodeViva Gamified Stage & Admin Backend APIs (SQLite Mode)', () => {
         fullName: 'Aarav Kulkarni',
         email: 'aarav.unit1@codeviva.edu',
         rollNumber: 'CV-2026-101',
+        division: 'Div A',
         status: 'ACTIVE',
       },
     });
     assert.equal(createRes.status, 201);
+    assert.equal(createRes.data.student.division, 'Div A');
     createdStudentId = createRes.data.student.id;
     assert.ok(createdStudentId);
+
+    const filterMatch = await apiCall(handler, '/api/admin/students?division=Div%20A', {
+      method: 'GET',
+      cookie: adminCookie,
+    });
+    assert.equal(filterMatch.status, 200);
+    assert.equal(filterMatch.data.students.length, 1);
+
+    const filterMiss = await apiCall(handler, '/api/admin/students?division=Div%20B', {
+      method: 'GET',
+      cookie: adminCookie,
+    });
+    assert.equal(filterMiss.status, 200);
+    assert.equal(filterMiss.data.students.length, 0);
+
+    const updateDivRes = await apiCall(handler, `/api/admin/students/${createdStudentId}`, {
+      method: 'PATCH',
+      cookie: adminCookie,
+      body: { division: 'Div B' },
+    });
+    assert.equal(updateDivRes.status, 200);
+    assert.equal(updateDivRes.data.student.division, 'Div B');
 
     const stuLogin = await apiCall(handler, '/api/auth/login', {
       method: 'POST',

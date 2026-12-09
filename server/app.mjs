@@ -447,6 +447,7 @@ export function createApiHandler() {
 
         const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
         const status = (urlObj.searchParams.get('status') || '').trim().toUpperCase();
+        const division = (urlObj.searchParams.get('division') || '').trim();
 
         let sql = 'SELECT * FROM students WHERE 1=1';
         const args = [];
@@ -456,10 +457,15 @@ export function createApiHandler() {
           args.push(status);
         }
 
+        if (division && division.toLowerCase() !== 'all') {
+          sql += ' AND LOWER(COALESCE(division, \'\')) = LOWER(?)';
+          args.push(division);
+        }
+
         if (q) {
-          sql += ' AND (LOWER(full_name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(roll_number) LIKE ?)';
+          sql += ' AND (LOWER(full_name) LIKE ? OR LOWER(email) LIKE ? OR LOWER(roll_number) LIKE ? OR LOWER(COALESCE(division, \'\')) LIKE ?)';
           const pattern = `%${q}%`;
-          args.push(pattern, pattern, pattern);
+          args.push(pattern, pattern, pattern, pattern);
         }
 
         sql += ' ORDER BY datetime(created_at) DESC';
@@ -476,6 +482,7 @@ export function createApiHandler() {
         const fullName = String(body.fullName || '').trim();
         const email = String(body.email || '').trim().toLowerCase();
         const rollNumber = String(body.rollNumber || '').trim();
+        const division = String(body.division || '').trim();
         const status = String(body.status || 'ACTIVE').trim().toUpperCase();
 
         if (!fullName || !email || !rollNumber) {
@@ -520,16 +527,17 @@ export function createApiHandler() {
         try {
           db.prepare(`
             INSERT INTO students (
-              id, full_name, email, roll_number, status,
+              id, full_name, email, roll_number, division, status,
               credential_hash, credential_salt, has_private_password,
               avatar_url, bio, streak_days, last_active_date,
               enrolled_courses, created_by_admin_id, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 1, ?, '["c","cpp"]', ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 1, ?, '["c","cpp"]', ?, ?, ?)
           `).run(
             id,
             fullName,
             email,
             rollNumber,
+            division,
             status,
             hash,
             salt,
@@ -581,6 +589,7 @@ export function createApiHandler() {
         const fullName = body.fullName !== undefined ? String(body.fullName).trim() : existing.full_name;
         const email = body.email !== undefined ? String(body.email).trim().toLowerCase() : existing.email;
         const rollNumber = body.rollNumber !== undefined ? String(body.rollNumber).trim() : existing.roll_number;
+        const division = body.division !== undefined ? String(body.division).trim() : existing.division || '';
         const status = body.status !== undefined ? String(body.status).trim().toUpperCase() : existing.status;
 
         if (!fullName || !email || !rollNumber) {
@@ -627,10 +636,10 @@ export function createApiHandler() {
         const now = new Date().toISOString();
         db.prepare(`
           UPDATE students
-          SET full_name = ?, email = ?, roll_number = ?, status = ?,
+          SET full_name = ?, email = ?, roll_number = ?, division = ?, status = ?,
               credential_hash = ?, credential_salt = ?, updated_at = ?
           WHERE id = ?
-        `).run(fullName, email, rollNumber, status, credentialHash, credentialSalt, now, studentId);
+        `).run(fullName, email, rollNumber, division, status, credentialHash, credentialSalt, now, studentId);
 
         if (status === 'INACTIVE') {
           db.prepare('DELETE FROM sessions WHERE user_id = ?').run(studentId);

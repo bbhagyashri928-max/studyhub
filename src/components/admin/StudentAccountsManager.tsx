@@ -22,6 +22,45 @@ interface StudentAccountsManagerProps {
   showOverviewCards?: boolean;
 }
 
+const DIVISION_PRESETS = ['Div A', 'Div B', 'Div C', 'Div D'];
+
+interface DivisionFieldProps {
+  value: string;
+  onChange: (value: string) => void;
+}
+
+/** Shared input + quick-pick chips for assigning a student's academic division. */
+const DivisionField: React.FC<DivisionFieldProps> = ({ value, onChange }) => (
+  <div>
+    <label className="block text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider mb-1">
+      Student Division
+    </label>
+    <input
+      type="text"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder="e.g. Div A"
+      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 text-navy-950 dark:text-white outline-none focus:border-emerald-600"
+    />
+    <div className="flex flex-wrap gap-1.5 mt-2">
+      {DIVISION_PRESETS.map((div) => (
+        <button
+          key={div}
+          type="button"
+          onClick={() => onChange(div)}
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+            value === div
+              ? 'bg-emerald-700 text-white border-emerald-700'
+              : 'bg-slate-50 dark:bg-navy-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-navy-700 hover:border-emerald-500'
+          }`}
+        >
+          {div}
+        </button>
+      ))}
+    </div>
+  </div>
+);
+
 export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
   showOverviewCards = true,
 }) => {
@@ -34,6 +73,7 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
   const [students, setStudents] = useState<UserProfile[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'ACTIVE' | 'INACTIVE'>('all');
+  const [divisionFilter, setDivisionFilter] = useState<string>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -43,6 +83,7 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
     fullName: '',
     email: '',
     rollNumber: '',
+    division: 'Div A',
     status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
   });
   const [createError, setCreateError] = useState('');
@@ -54,6 +95,7 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
     fullName: '',
     email: '',
     rollNumber: '',
+    division: '',
     status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
   });
   const [editError, setEditError] = useState('');
@@ -75,7 +117,7 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
     try {
       const [ovData, studentList] = await Promise.all([
         backendApi.adminGetOverview(),
-        backendApi.adminListStudents(searchQuery, statusFilter),
+        backendApi.adminListStudents(searchQuery, statusFilter, divisionFilter),
       ]);
 
       if (ovData) {
@@ -87,7 +129,14 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [searchQuery, statusFilter]);
+  }, [searchQuery, statusFilter, divisionFilter]);
+
+  const availableDivisions = Array.from(
+    new Set([
+      ...DIVISION_PRESETS,
+      ...students.map((s) => (s.division || '').trim()).filter(Boolean),
+    ])
+  );
 
   useEffect(() => {
     fetchData();
@@ -100,6 +149,7 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
     const fullName = createForm.fullName.trim();
     const email = createForm.email.trim().toLowerCase();
     const rollNumber = createForm.rollNumber.trim();
+    const division = createForm.division.trim();
 
     if (!fullName || !email || !rollNumber) {
       setCreateError('Please fill in all required fields.');
@@ -112,6 +162,7 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
         fullName,
         email,
         rollNumber,
+        division,
         status: createForm.status,
       });
       if (!data.ok) {
@@ -120,7 +171,13 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
       }
 
       setIsCreateOpen(false);
-      setCreateForm({ fullName: '', email: '', rollNumber: '', status: 'ACTIVE' });
+      setCreateForm({
+        fullName: '',
+        email: '',
+        rollNumber: '',
+        division: 'Div A',
+        status: 'ACTIVE',
+      });
       showToast('success', data.message || 'Student account created successfully!');
       await fetchData();
     } catch {
@@ -136,6 +193,7 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
       fullName: student.fullName,
       email: student.email,
       rollNumber: student.rollNumber || student.studentId || '',
+      division: student.division || '',
       status: student.status,
     });
     setEditError('');
@@ -152,6 +210,7 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
         fullName: editForm.fullName.trim(),
         email: editForm.email.trim().toLowerCase(),
         rollNumber: editForm.rollNumber.trim(),
+        division: editForm.division.trim(),
         status: editForm.status,
       });
       if (!data.ok) {
@@ -351,9 +410,16 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
                   <p className="font-bold text-navy-950 dark:text-white truncate">{stu.fullName}</p>
                   <p className="text-[11px] text-slate-500 truncate">{stu.email}</p>
                 </div>
-                <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 font-mono text-[11px] font-bold text-emerald-700 dark:text-teal-400 flex-shrink-0">
-                  {stu.rollNumber || stu.studentId}
-                </span>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  {stu.division && (
+                    <span className="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      {stu.division}
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 font-mono text-[11px] font-bold text-emerald-700 dark:text-teal-400">
+                    {stu.rollNumber || stu.studentId}
+                  </span>
+                </div>
               </div>
             ))}
           </div>
@@ -379,10 +445,24 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name, email, or roll number..."
+                placeholder="Search by name, email, roll no, or div..."
                 className="w-full sm:w-64 pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 text-navy-950 dark:text-white outline-none focus:border-emerald-600"
               />
             </div>
+
+            <select
+              value={divisionFilter}
+              onChange={(e) => setDivisionFilter(e.target.value)}
+              aria-label="Filter by student division"
+              className="px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 text-navy-950 dark:text-white outline-none"
+            >
+              <option value="all">All Divisions</option>
+              {availableDivisions.map((div) => (
+                <option key={div} value={div}>
+                  {div}
+                </option>
+              ))}
+            </select>
 
             <select
               value={statusFilter}
@@ -410,13 +490,13 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
               </div>
               <div className="space-y-1">
                 <h3 className="text-sm font-extrabold text-navy-950 dark:text-white">
-                  {searchQuery || statusFilter !== 'all'
+                  {searchQuery || statusFilter !== 'all' || divisionFilter !== 'all'
                     ? 'No matching student accounts'
                     : 'No Student Accounts Created Yet'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                  {searchQuery || statusFilter !== 'all'
-                    ? 'Try clearing your search or status filter.'
+                  {searchQuery || statusFilter !== 'all' || divisionFilter !== 'all'
+                    ? 'Try clearing your search, division, or status filter.'
                     : 'Click "Create New Account" to enroll a student and assign their login roll number.'}
                 </p>
               </div>
@@ -428,6 +508,7 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
                   <th className="p-4">Student Name</th>
                   <th className="p-4">Email</th>
                   <th className="p-4">Roll Number</th>
+                  <th className="p-4">Student Div</th>
                   <th className="p-4">Status</th>
                   <th className="p-4 text-right">Action</th>
                 </tr>
@@ -451,6 +532,15 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
                     <td className="p-4 text-slate-600 dark:text-slate-300">{student.email}</td>
                     <td className="p-4 font-mono font-bold text-emerald-800 dark:text-teal-400">
                       {student.rollNumber || student.studentId}
+                    </td>
+                    <td className="p-4">
+                      {student.division ? (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-navy-800 border border-slate-200 dark:border-navy-700 font-bold text-[11px] text-navy-900 dark:text-slate-200">
+                          {student.division}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                     <td className="p-4">
                       <span
@@ -591,6 +681,11 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
                 />
               </div>
 
+              <DivisionField
+                value={createForm.division}
+                onChange={(division) => setCreateForm({ ...createForm, division })}
+              />
+
               <div>
                 <label className="block text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider mb-1">
                   Account Status
@@ -694,6 +789,11 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 font-mono text-navy-950 dark:text-white outline-none focus:border-emerald-600"
                 />
               </div>
+
+              <DivisionField
+                value={editForm.division}
+                onChange={(division) => setEditForm({ ...editForm, division })}
+              />
 
               <div>
                 <label className="block text-slate-600 dark:text-slate-300 font-bold uppercase tracking-wider mb-1">

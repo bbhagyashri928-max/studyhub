@@ -7,6 +7,7 @@ export interface UserProfile {
   fullName: string;
   studentId?: string;
   rollNumber?: string;
+  division?: string;
   role: UserRole;
   avatarUrl?: string;
   bio?: string;
