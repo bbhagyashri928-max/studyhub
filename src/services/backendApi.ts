@@ -283,7 +283,7 @@ export const backendApi = {
     if (this.isCloudMode()) {
       const token = getStoredToken();
       if (!token) return [];
-      const res = await callRpc<{ ok: boolean; students?: UserProfile[] }>(
+      let res = await callRpc<{ ok: boolean; students?: UserProfile[]; message?: string }>(
         'rpc_admin_list_students',
         {
           p_token: token,
@@ -292,6 +292,20 @@ export const backendApi = {
           p_division: divisionFilter,
         }
       );
+      if (
+        !res?.ok &&
+        divisionFilter === 'all' &&
+        String(res?.message || '').includes('Could not find the function')
+      ) {
+        res = await callRpc<{ ok: boolean; students?: UserProfile[]; message?: string }>(
+          'rpc_admin_list_students',
+          {
+            p_token: token,
+            p_query: query.trim(),
+            p_status: statusFilter,
+          }
+        );
+      }
       return res?.ok && Array.isArray(res.students) ? res.students : [];
     }
 
@@ -318,7 +332,7 @@ export const backendApi = {
     if (this.isCloudMode()) {
       const token = getStoredToken();
       if (!token) return { ok: false, message: 'Administrator session expired.' };
-      const res = await callRpc<{ ok: boolean; student?: UserProfile; message?: string }>(
+      let res = await callRpc<{ ok: boolean; student?: UserProfile; message?: string }>(
         'rpc_admin_create_student',
         {
           p_token: token,
@@ -329,10 +343,30 @@ export const backendApi = {
           p_division: payload.division ?? '',
         }
       );
+      let usedLegacyFallback = false;
+      if (!res?.ok && String(res?.message || '').includes('Could not find the function')) {
+        res = await callRpc<{ ok: boolean; student?: UserProfile; message?: string }>(
+          'rpc_admin_create_student',
+          {
+            p_token: token,
+            p_full_name: payload.fullName,
+            p_email: payload.email,
+            p_roll_number: payload.rollNumber,
+            p_status: payload.status,
+          }
+        );
+        usedLegacyFallback = Boolean(res?.ok);
+      }
       if (!res?.ok) {
         return { ok: false, message: res?.message || 'Unable to create student account.' };
       }
-      return { ok: true, student: res.student, message: res.message };
+      return {
+        ok: true,
+        student: res.student,
+        message: usedLegacyFallback
+          ? 'Student account created! Run supabase/schema.sql in Supabase SQL Editor to enable saving Student Division.'
+          : res.message,
+      };
     }
 
     const res = await fetch('/api/admin/students', {
@@ -365,7 +399,7 @@ export const backendApi = {
     if (this.isCloudMode()) {
       const token = getStoredToken();
       if (!token) return { ok: false, message: 'Administrator session expired.' };
-      const res = await callRpc<{ ok: boolean; student?: UserProfile; message?: string }>(
+      let res = await callRpc<{ ok: boolean; student?: UserProfile; message?: string }>(
         'rpc_admin_update_student',
         {
           p_token: token,
@@ -377,6 +411,19 @@ export const backendApi = {
           p_division: payload.division ?? null,
         }
       );
+      if (!res?.ok && String(res?.message || '').includes('Could not find the function')) {
+        res = await callRpc<{ ok: boolean; student?: UserProfile; message?: string }>(
+          'rpc_admin_update_student',
+          {
+            p_token: token,
+            p_student_id: studentId,
+            p_full_name: payload.fullName ?? null,
+            p_email: payload.email ?? null,
+            p_roll_number: payload.rollNumber ?? null,
+            p_status: payload.status ?? null,
+          }
+        );
+      }
       if (!res?.ok) {
         return { ok: false, message: res?.message || 'Failed to update student account.' };
       }

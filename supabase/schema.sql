@@ -531,6 +531,10 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS public.rpc_admin_list_students(TEXT, TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.rpc_admin_create_student(TEXT, TEXT, TEXT, TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.rpc_admin_update_student(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT);
+
 CREATE OR REPLACE FUNCTION public.rpc_admin_list_students(
   p_token TEXT,
   p_query TEXT DEFAULT '',
@@ -984,9 +988,9 @@ GRANT EXECUTE ON FUNCTION public.rpc_set_private_password(TEXT, TEXT, TEXT) TO a
 GRANT EXECUTE ON FUNCTION public.rpc_reset_password_with_code(TEXT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_update_profile(TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_overview(TEXT) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.rpc_admin_list_students(TEXT, TEXT, TEXT) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.rpc_admin_create_student(TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.rpc_admin_update_student(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_list_students(TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_create_student(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_update_student(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_delete_student(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_reset_student_password(TEXT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_student_get_progress(TEXT) TO anon, authenticated;
@@ -2075,4 +2079,6 @@ GRANT EXECUTE ON FUNCTION public.rpc_admin_delete_test(TEXT, TEXT) TO anon, auth
 GRANT EXECUTE ON FUNCTION public.rpc_admin_get_test_submissions(TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_student_get_live_tests(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_student_submit_test(TEXT, TEXT, JSONB, INTEGER) TO anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';
 
