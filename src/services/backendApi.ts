@@ -292,11 +292,7 @@ export const backendApi = {
           p_division: divisionFilter,
         }
       );
-      if (
-        !res?.ok &&
-        divisionFilter === 'all' &&
-        String(res?.message || '').includes('Could not find the function')
-      ) {
+      if (!res?.ok && String(res?.message || '').includes('Could not find the function')) {
         res = await callRpc<{ ok: boolean; students?: UserProfile[]; message?: string }>(
           'rpc_admin_list_students',
           {
@@ -306,7 +302,13 @@ export const backendApi = {
           }
         );
       }
-      return res?.ok && Array.isArray(res.students) ? res.students : [];
+      const list = res?.ok && Array.isArray(res.students) ? res.students : [];
+      if (divisionFilter !== 'all') {
+        return list.filter(
+          (s) => (s.division || '').trim().toLowerCase() === divisionFilter.trim().toLowerCase()
+        );
+      }
+      return list;
     }
 
     const params = new URLSearchParams();
@@ -328,7 +330,7 @@ export const backendApi = {
     rollNumber: string;
     division?: string;
     status: 'ACTIVE' | 'INACTIVE';
-  }): Promise<{ ok: boolean; student?: UserProfile; message?: string }> {
+  }): Promise<{ ok: boolean; student?: UserProfile; message?: string; warning?: string }> {
     if (this.isCloudMode()) {
       const token = getStoredToken();
       if (!token) return { ok: false, message: 'Administrator session expired.' };
@@ -363,9 +365,10 @@ export const backendApi = {
       return {
         ok: true,
         student: res.student,
-        message: usedLegacyFallback
-          ? 'Student account created! Run supabase/schema.sql in Supabase SQL Editor to enable saving Student Division.'
-          : res.message,
+        message: res.message,
+        warning: usedLegacyFallback
+          ? 'Account created, but Student Division was NOT saved. Run supabase/patch_division_and_tests.sql in Supabase SQL Editor first.'
+          : undefined,
       };
     }
 
@@ -395,7 +398,7 @@ export const backendApi = {
       division?: string;
       status?: 'ACTIVE' | 'INACTIVE';
     }
-  ): Promise<{ ok: boolean; student?: UserProfile; message?: string }> {
+  ): Promise<{ ok: boolean; student?: UserProfile; message?: string; warning?: string }> {
     if (this.isCloudMode()) {
       const token = getStoredToken();
       if (!token) return { ok: false, message: 'Administrator session expired.' };
@@ -411,6 +414,7 @@ export const backendApi = {
           p_division: payload.division ?? null,
         }
       );
+      let usedLegacyFallback = false;
       if (!res?.ok && String(res?.message || '').includes('Could not find the function')) {
         res = await callRpc<{ ok: boolean; student?: UserProfile; message?: string }>(
           'rpc_admin_update_student',
@@ -423,11 +427,19 @@ export const backendApi = {
             p_status: payload.status ?? null,
           }
         );
+        usedLegacyFallback = Boolean(res?.ok) && payload.division !== undefined;
       }
       if (!res?.ok) {
         return { ok: false, message: res?.message || 'Failed to update student account.' };
       }
-      return { ok: true, student: res.student, message: res.message };
+      return {
+        ok: true,
+        student: res.student,
+        message: res.message,
+        warning: usedLegacyFallback
+          ? 'Account updated, but Student Division was NOT saved. Run supabase/patch_division_and_tests.sql in Supabase SQL Editor first.'
+          : undefined,
+      };
     }
 
     const res = await fetch(`/api/admin/students/${encodeURIComponent(studentId)}`, {

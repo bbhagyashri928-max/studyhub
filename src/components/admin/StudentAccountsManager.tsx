@@ -181,7 +181,11 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
         division: 'Div A',
         status: 'ACTIVE',
       });
-      showToast('success', data.message || 'Student account created successfully!');
+      if (data.warning) {
+        showToast('error', data.warning);
+      } else {
+        showToast('success', data.message || 'Student account created successfully!');
+      }
       await fetchData();
     } catch {
       setCreateError('Network error while creating account.');
@@ -222,7 +226,11 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
       }
 
       setEditingStudent(null);
-      showToast('success', 'Student account updated successfully.');
+      if (data.warning) {
+        showToast('error', data.warning);
+      } else {
+        showToast('success', data.message || 'Student account updated successfully.');
+      }
       await fetchData();
     } catch {
       setEditError('Network error while updating account.');
