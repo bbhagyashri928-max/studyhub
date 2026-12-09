@@ -9,6 +9,42 @@ import {
   Sliders,
   Zap,
 } from 'lucide-react';
+import {
+  OperatorFamiliesExplorer,
+  ArithmeticDivisionLab,
+  ShorthandExpanderLab,
+  PrefixPostfixStepper,
+  RelationalComparisonSliders,
+  LogicalSwitchboard,
+  TernaryBranchBuilder,
+  BitwiseAndShiftLab,
+  SizeofAndCommaLab,
+  AlgebraToCAndNotationLab,
+  TwoPassAndReblTacLab,
+  MathAndQuadraticLab,
+} from './Unit2InteractiveExplorers';
+import {
+  ControlFlowFamiliesExplorer,
+  IfBranchPathSimulator,
+  SwitchFallThroughSimulator,
+  EntryVsExitLoopRace,
+  ForPatternGridBuilder,
+  JumpControlVisualizer,
+} from './Unit3InteractiveExplorers';
+import {
+  ArrayLockerExplorer,
+  Matrix2DGridExplorer,
+  NullStringMemoryExplorer,
+  StringFunctionsPlayground,
+  SearchAndSortVisualizer,
+} from './Unit4InteractiveExplorers';
+import {
+  StructBlueprintExplorer,
+  StructDeclarationLab,
+  TypedefComplexPlayground,
+  DotOperatorAndScanfLab,
+  StructInitAndArrayExplorer,
+} from './Unit5InteractiveExplorers';
 
 interface StageInteractiveExplorerProps {
   stageId: string;
@@ -1347,6 +1383,151 @@ export const StageInteractiveExplorer: React.FC<StageInteractiveExplorerProps> =
     case 'c-u1-t5-s4':
     case 'c-u1-t5-s5':
       return <QualifierLockSimulator />;
+    case 'c-u2-t1-s1':
+      return <OperatorFamiliesExplorer />;
+    case 'c-u2-t1-s2':
+    case 'c-u2-t1-s5':
+      return <ArithmeticDivisionLab />;
+    case 'c-u2-t1-s3':
+      return <ShorthandExpanderLab />;
+    case 'c-u2-t1-s4':
+      return <PrefixPostfixStepper />;
+    case 'c-u2-t2-s1':
+    case 'c-u2-t2-s2':
+      return <RelationalComparisonSliders />;
+    case 'c-u2-t2-s3':
+    case 'c-u2-t2-s4':
+    case 'c-u2-t2-s6':
+      return <LogicalSwitchboard />;
+    case 'c-u2-t3-s1':
+    case 'c-u2-t3-s2':
+      return <TernaryBranchBuilder />;
+    case 'c-u2-t3-s3':
+    case 'c-u2-t3-s4':
+    case 'c-u2-t3-s5':
+    case 'c-u2-t3-s6':
+      return <BitwiseAndShiftLab />;
+    case 'c-u2-t4-s1':
+    case 'c-u2-t4-s2':
+    case 'c-u2-t4-s3':
+    case 'c-u2-t4-s5':
+    case 'c-u2-t4-s6':
+      return <SizeofAndCommaLab />;
+    case 'c-u2-t5-s1':
+    case 'c-u2-t5-s2':
+      return <AlgebraToCAndNotationLab />;
+    case 'c-u2-t5-s3':
+    case 'c-u2-t5-s4':
+      return <TwoPassAndReblTacLab />;
+    case 'c-u2-t5-s5':
+    case 'c-u2-t5-s6':
+      return <MathAndQuadraticLab />;
+    case 'c-u3-t1-s1':
+      return <ControlFlowFamiliesExplorer />;
+    case 'c-u3-t1-s2':
+    case 'c-u3-t1-s3':
+    case 'c-u3-t1-s4':
+    case 'c-u3-t1-s5':
+    case 'c-u3-t1-s6':
+      return <IfBranchPathSimulator />;
+    case 'c-u3-t2-s1':
+    case 'c-u3-t2-s2':
+    case 'c-u3-t2-s3':
+    case 'c-u3-t2-s4':
+    case 'c-u3-t2-s5':
+    case 'c-u3-t2-s6':
+      return <SwitchFallThroughSimulator />;
+    case 'c-u3-t3-s1':
+    case 'c-u3-t3-s2':
+    case 'c-u3-t3-s3':
+    case 'c-u3-t3-s4':
+    case 'c-u3-t3-s5':
+    case 'c-u3-t3-s6':
+      return <EntryVsExitLoopRace />;
+    case 'c-u3-t4-s1':
+    case 'c-u3-t4-s2':
+    case 'c-u3-t4-s3':
+    case 'c-u3-t4-s4':
+    case 'c-u3-t4-s5':
+    case 'c-u3-t4-s6':
+      return <ForPatternGridBuilder />;
+    case 'c-u3-t5-s1':
+    case 'c-u3-t5-s2':
+    case 'c-u3-t5-s3':
+    case 'c-u3-t5-s4':
+    case 'c-u3-t5-s5':
+    case 'c-u3-t5-s6':
+      return <JumpControlVisualizer />;
+    case 'c-u4-t1-s1':
+    case 'c-u4-t1-s2':
+    case 'c-u4-t1-s3':
+    case 'c-u4-t1-s4':
+    case 'c-u4-t1-s5':
+    case 'c-u4-t1-s6':
+      return <ArrayLockerExplorer />;
+    case 'c-u4-t2-s1':
+    case 'c-u4-t2-s2':
+    case 'c-u4-t2-s3':
+    case 'c-u4-t2-s4':
+    case 'c-u4-t2-s5':
+    case 'c-u4-t2-s6':
+      return <Matrix2DGridExplorer />;
+    case 'c-u4-t3-s1':
+    case 'c-u4-t3-s2':
+    case 'c-u4-t3-s3':
+    case 'c-u4-t3-s4':
+    case 'c-u4-t3-s5':
+    case 'c-u4-t3-s6':
+      return <NullStringMemoryExplorer />;
+    case 'c-u4-t4-s1':
+    case 'c-u4-t4-s2':
+    case 'c-u4-t4-s3':
+    case 'c-u4-t4-s4':
+    case 'c-u4-t4-s5':
+    case 'c-u4-t4-s6':
+      return <StringFunctionsPlayground />;
+    case 'c-u4-t5-s1':
+    case 'c-u4-t5-s2':
+    case 'c-u4-t5-s3':
+    case 'c-u4-t5-s4':
+    case 'c-u4-t5-s5':
+    case 'c-u4-t5-s6':
+      return <SearchAndSortVisualizer />;
+    case 'c-u5-t1-s1':
+    case 'c-u5-t1-s2':
+    case 'c-u5-t1-s3':
+    case 'c-u5-t1-s4':
+    case 'c-u5-t1-s5':
+    case 'c-u5-t1-s6':
+      return <StructBlueprintExplorer />;
+    case 'c-u5-t2-s1':
+    case 'c-u5-t2-s2':
+    case 'c-u5-t2-s3':
+    case 'c-u5-t2-s4':
+    case 'c-u5-t2-s5':
+    case 'c-u5-t2-s6':
+      return <StructDeclarationLab />;
+    case 'c-u5-t3-s1':
+    case 'c-u5-t3-s2':
+    case 'c-u5-t3-s3':
+    case 'c-u5-t3-s4':
+    case 'c-u5-t3-s5':
+    case 'c-u5-t3-s6':
+      return <TypedefComplexPlayground />;
+    case 'c-u5-t4-s1':
+    case 'c-u5-t4-s2':
+    case 'c-u5-t4-s3':
+    case 'c-u5-t4-s4':
+    case 'c-u5-t4-s5':
+    case 'c-u5-t4-s6':
+      return <DotOperatorAndScanfLab />;
+    case 'c-u5-t5-s1':
+    case 'c-u5-t5-s2':
+    case 'c-u5-t5-s3':
+    case 'c-u5-t5-s4':
+    case 'c-u5-t5-s5':
+    case 'c-u5-t5-s6':
+      return <StructInitAndArrayExplorer />;
     default:
       return null;
   }

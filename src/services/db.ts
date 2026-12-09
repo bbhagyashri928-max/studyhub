@@ -106,7 +106,7 @@ export const db = {
     }
 
     // Non-destructive refresh of curriculum stages & units when code updates without logging out users
-    const UNIT1_CONTENT_VERSION = 'codeviva_unit1_content_v22';
+    const UNIT1_CONTENT_VERSION = 'codeviva_curriculum_content_v26';
     if (localStorage.getItem('codeverse_unit1_content_version') !== UNIT1_CONTENT_VERSION) {
       const freshStages = buildMasterStageSeed();
       const existingStages = loadFromStorage<Stage[]>(KEYS.STAGES, []);

@@ -32,6 +32,15 @@ const VISUAL_DEMO_STAGES = new Set([
   'c-u1-t2-s5', // Compile -> Link -> Run Pipeline
   'c-u1-t4-s5', // RAM Memory Box Assignment Trace
   'c-u1-t5-s1', // Stack vs Data Segment Memory Snapshot
+  'c-u2-t4-s4', // Pointer & Address (& and *) Memory Boxes
+  'c-u3-t1-s1', // Control Flow Flowchart Overview
+  'c-u3-t3-s1', // Entry-Controlled vs Exit-Controlled Flowcharts
+  'c-u4-t1-s1', // Contiguous 1D Array Memory Lockers
+  'c-u4-t2-s1', // 2D Matrix Grid Coordinates
+  'c-u4-t3-s1', // Character Array & '\0' Terminator
+  'c-u5-t1-s1', // Mixed-Type Structure Student Record
+  'c-u5-t2-s1', // Template vs Allocated Variables in RAM
+  'c-u5-t5-s1', // Compile-Time Structure Initialization Mapping
 ]);
 
 interface Unit1StageWorkspaceProps {
