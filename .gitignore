@@ -36,3 +36,6 @@ pnpm-debug.log*
 # Local SQLite database and session signing key
 data/*.sqlite*
 data/.session_secret
+
+# Netlify local state
+.netlify

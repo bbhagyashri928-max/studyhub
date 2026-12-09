@@ -21,7 +21,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 
-const DIVISION_OPTIONS = ['all', 'Div A', 'Div B', 'Div C', 'Div D'];
+const DIVISION_OPTIONS = ['all', 'Div A', 'Div B', 'Div C', 'Div D', 'Div E', 'Div F', 'Div G', 'Div H'];
 
 function toLocalDateTimeInput(isoString: string): string {
   const date = new Date(isoString);
@@ -65,7 +65,7 @@ export const TestManagement: React.FC = () => {
   const [targetDivision, setTargetDivision] = useState('all');
   const [startsAtInput, setStartsAtInput] = useState('');
   const [endsAtInput, setEndsAtInput] = useState('');
-  const [durationMinutes, setDurationMinutes] = useState(15);
+  const [durationMinutes, setDurationMinutes] = useState<string>('');
   const [isActive, setIsActive] = useState(true);
   const [questions, setQuestions] = useState<ScheduledTestQuestion[]>([createEmptyQuestion(1)]);
   const [formError, setFormError] = useState('');
@@ -97,12 +97,14 @@ export const TestManagement: React.FC = () => {
     loadTests();
   }, [loadTests]);
 
-  const applyQuickSchedule = (minutes: number) => {
+  const applyQuickSchedule = (minutes: number, syncDuration = true) => {
     const now = new Date();
     const end = new Date(now.getTime() + minutes * 60 * 1000);
     setStartsAtInput(toLocalDateTimeInput(now.toISOString()));
     setEndsAtInput(toLocalDateTimeInput(end.toISOString()));
-    setDurationMinutes(minutes);
+    if (syncDuration) {
+      setDurationMinutes(String(minutes));
+    }
   };
 
   const openCreateBuilder = () => {
@@ -110,7 +112,8 @@ export const TestManagement: React.FC = () => {
     setTitle('');
     setDescription('');
     setTargetDivision('all');
-    applyQuickSchedule(30);
+    applyQuickSchedule(30, false);
+    setDurationMinutes('');
     setIsActive(true);
     setQuestions([createEmptyQuestion(1)]);
     setFormError('');
@@ -124,7 +127,7 @@ export const TestManagement: React.FC = () => {
     setTargetDivision(test.targetDivision || 'all');
     setStartsAtInput(toLocalDateTimeInput(test.startsAt));
     setEndsAtInput(toLocalDateTimeInput(test.endsAt));
-    setDurationMinutes(test.durationMinutes || 15);
+    setDurationMinutes(test.durationMinutes ? String(test.durationMinutes) : '');
     setIsActive(test.isActive);
     setQuestions(
       test.questions.length > 0
@@ -196,6 +199,12 @@ export const TestManagement: React.FC = () => {
       return;
     }
 
+    const parsedDuration = Number(durationMinutes);
+    if (!durationMinutes.trim() || !Number.isFinite(parsedDuration) || parsedDuration < 1 || parsedDuration > 240) {
+      setFormError('Please enter an attempt timer between 1 and 240 minutes.');
+      return;
+    }
+
     const cleanedQuestions: ScheduledTestQuestion[] = [];
     for (let i = 0; i < questions.length; i += 1) {
       const q = questions[i];
@@ -226,7 +235,7 @@ export const TestManagement: React.FC = () => {
         questions: cleanedQuestions,
         startsAt: startDate.toISOString(),
         endsAt: endDate.toISOString(),
-        durationMinutes: Math.max(1, Number(durationMinutes || 15)),
+        durationMinutes: Math.min(240, Math.max(1, Math.round(parsedDuration))),
         isActive,
       });
 
@@ -601,8 +610,14 @@ export const TestManagement: React.FC = () => {
                       min={1}
                       max={240}
                       required
+                      placeholder="e.g. 15"
                       value={durationMinutes}
-                      onChange={(e) => setDurationMinutes(Math.max(1, Number(e.target.value || 15)))}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '' || /^\d+$/.test(val)) {
+                          setDurationMinutes(val);
+                        }
+                      }}
                       className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 text-navy-950 dark:text-white outline-none focus:border-emerald-600 font-bold"
                     />
                   </div>

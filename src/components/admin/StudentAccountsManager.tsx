@@ -24,7 +24,7 @@ interface StudentAccountsManagerProps {
   onNavigate?: (route: string) => void;
 }
 
-const DIVISION_PRESETS = ['Div A', 'Div B', 'Div C', 'Div D'];
+const DIVISION_PRESETS = ['Div A', 'Div B', 'Div C', 'Div D', 'Div E', 'Div F', 'Div G', 'Div H'];
 
 interface DivisionFieldProps {
   value: string;
