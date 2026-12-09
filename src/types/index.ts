@@ -431,3 +431,74 @@ export interface StageSettings {
   sequentialLockEnabled: boolean;
 }
 
+export interface ScheduledTestQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex?: number;
+  marks: number;
+  explanation?: string;
+}
+
+export interface TestQuestionBreakdown {
+  questionId: string;
+  question: string;
+  options: string[];
+  selectedIndex: number;
+  correctIndex: number;
+  isCorrect: boolean;
+  marks: number;
+  marksEarned: number;
+  explanation?: string;
+}
+
+export interface TestSubmissionResult {
+  id: string;
+  testId: string;
+  testTitle?: string;
+  score: number;
+  maxScore: number;
+  correctCount: number;
+  totalQuestions: number;
+  percentage: number;
+  timeTakenSeconds: number;
+  submittedAt: string;
+  breakdown: TestQuestionBreakdown[];
+}
+
+export interface ScheduledTest {
+  id: string;
+  title: string;
+  description: string;
+  targetDivision: string;
+  questions: ScheduledTestQuestion[];
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  isActive: boolean;
+  totalMarks: number;
+  questionCount: number;
+  submissionCount?: number;
+  liveStatus?: 'LIVE' | 'SCHEDULED' | 'ENDED' | 'PAUSED';
+  submission?: TestSubmissionResult | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TestAdminSubmissionRow {
+  id: string;
+  studentId: string;
+  studentName: string;
+  rollNumber: string;
+  division: string;
+  email: string;
+  score: number;
+  maxScore: number;
+  correctCount: number;
+  totalQuestions: number;
+  percentage: number;
+  timeTakenSeconds: number;
+  submittedAt: string;
+}
+
+

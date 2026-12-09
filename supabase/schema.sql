@@ -1655,3 +1655,424 @@ GRANT EXECUTE ON FUNCTION public.rpc_get_leaderboard(TEXT, INTEGER) TO anon, aut
 GRANT EXECUTE ON FUNCTION public.rpc_admin_upsert_stage_config(TEXT, JSONB) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_update_learning_settings(TEXT, JSONB) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_get_unit1_analytics(TEXT) TO anon, authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 10. SCHEDULED GOOGLE-FORM STYLE TESTS
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.scheduled_tests (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  target_division TEXT NOT NULL DEFAULT 'all',
+  questions_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  starts_at TIMESTAMPTZ NOT NULL,
+  ends_at TIMESTAMPTZ NOT NULL,
+  duration_minutes INTEGER NOT NULL DEFAULT 15,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_by_admin_id TEXT REFERENCES public.admin_accounts(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.test_submissions (
+  id TEXT PRIMARY KEY,
+  test_id TEXT NOT NULL REFERENCES public.scheduled_tests(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  answers_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  score INTEGER NOT NULL DEFAULT 0,
+  max_score INTEGER NOT NULL DEFAULT 0,
+  correct_count INTEGER NOT NULL DEFAULT 0,
+  total_questions INTEGER NOT NULL DEFAULT 0,
+  time_taken_seconds INTEGER NOT NULL DEFAULT 0,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (test_id, user_id)
+);
+
+ALTER TABLE public.scheduled_tests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.test_submissions ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public._cv_build_test_submission(p_test public.scheduled_tests, p_sub public.test_submissions)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+  v_q JSONB;
+  v_breakdown JSONB := '[]'::jsonb;
+  v_qid TEXT;
+  v_sel INTEGER;
+  v_corr INTEGER;
+  v_marks INTEGER;
+  v_is_correct BOOLEAN;
+BEGIN
+  IF p_sub IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  FOR v_q IN SELECT * FROM jsonb_array_elements(COALESCE(p_test.questions_json, '[]'::jsonb))
+  LOOP
+    v_qid := v_q->>'id';
+    v_sel := COALESCE((p_sub.answers_json->>v_qid)::INTEGER, -1);
+    v_corr := COALESCE((v_q->>'correctIndex')::INTEGER, 0);
+    v_marks := GREATEST(1, COALESCE((v_q->>'marks')::INTEGER, 1));
+    v_is_correct := (v_sel = v_corr);
+    v_breakdown := v_breakdown || jsonb_build_array(jsonb_build_object(
+      'questionId', v_qid,
+      'question', COALESCE(v_q->>'question', ''),
+      'options', COALESCE(v_q->'options', '[]'::jsonb),
+      'selectedIndex', v_sel,
+      'correctIndex', v_corr,
+      'isCorrect', v_is_correct,
+      'marks', v_marks,
+      'marksEarned', CASE WHEN v_is_correct THEN v_marks ELSE 0 END,
+      'explanation', COALESCE(v_q->>'explanation', '')
+    ));
+  END LOOP;
+
+  RETURN jsonb_build_object(
+    'id', p_sub.id,
+    'testId', p_sub.test_id,
+    'testTitle', p_test.title,
+    'score', p_sub.score,
+    'maxScore', p_sub.max_score,
+    'correctCount', p_sub.correct_count,
+    'totalQuestions', p_sub.total_questions,
+    'percentage', CASE WHEN p_sub.max_score > 0 THEN round((p_sub.score::NUMERIC / p_sub.max_score::NUMERIC) * 100)::INTEGER ELSE 0 END,
+    'timeTakenSeconds', COALESCE(p_sub.time_taken_seconds, 0),
+    'submittedAt', p_sub.submitted_at,
+    'breakdown', v_breakdown
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._cv_format_test(
+  p_test public.scheduled_tests,
+  p_include_key BOOLEAN,
+  p_sub public.test_submissions,
+  p_sub_count INTEGER DEFAULT 0
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+AS $$
+DECLARE
+  v_q JSONB;
+  v_questions JSONB := '[]'::jsonb;
+  v_total_marks INTEGER := 0;
+  v_status TEXT;
+BEGIN
+  IF NOT COALESCE(p_test.is_active, true) THEN
+    v_status := 'PAUSED';
+  ELSIF now() < p_test.starts_at THEN
+    v_status := 'SCHEDULED';
+  ELSIF now() > p_test.ends_at THEN
+    v_status := 'ENDED';
+  ELSE
+    v_status := 'LIVE';
+  END IF;
+
+  FOR v_q IN SELECT * FROM jsonb_array_elements(COALESCE(p_test.questions_json, '[]'::jsonb))
+  LOOP
+    v_total_marks := v_total_marks + GREATEST(1, COALESCE((v_q->>'marks')::INTEGER, 1));
+    v_questions := v_questions || jsonb_build_array(
+      CASE
+        WHEN p_include_key OR p_sub IS NOT NULL THEN v_q
+        ELSE v_q - 'correctIndex' - 'explanation'
+      END
+    );
+  END LOOP;
+
+  RETURN jsonb_build_object(
+    'id', p_test.id,
+    'title', p_test.title,
+    'description', COALESCE(p_test.description, ''),
+    'targetDivision', COALESCE(p_test.target_division, 'all'),
+    'questions', v_questions,
+    'startsAt', p_test.starts_at,
+    'endsAt', p_test.ends_at,
+    'durationMinutes', COALESCE(p_test.duration_minutes, 15),
+    'isActive', COALESCE(p_test.is_active, true),
+    'totalMarks', v_total_marks,
+    'questionCount', jsonb_array_length(v_questions),
+    'submissionCount', COALESCE(p_sub_count, 0),
+    'liveStatus', v_status,
+    'submission', public._cv_build_test_submission(p_test, p_sub),
+    'createdAt', p_test.created_at,
+    'updatedAt', p_test.updated_at
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_admin_list_tests(p_token TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_row RECORD;
+  v_items JSONB := '[]'::jsonb;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND OR v_sess.role <> 'ADMIN' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'message', 'Administrator privileges required.');
+  END IF;
+
+  FOR v_row IN
+    SELECT t.*, (SELECT COUNT(*) FROM public.test_submissions s WHERE s.test_id = t.id)::INTEGER AS sub_count
+    FROM public.scheduled_tests t
+    ORDER BY t.starts_at DESC, t.created_at DESC
+  LOOP
+    v_items := v_items || jsonb_build_array(public._cv_format_test(v_row, true, NULL, v_row.sub_count));
+  END LOOP;
+
+  RETURN jsonb_build_object('ok', true, 'tests', v_items);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_admin_save_test(p_token TEXT, p_test JSONB)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_id TEXT := NULLIF(trim(COALESCE(p_test->>'id', '')), '');
+  v_title TEXT := trim(COALESCE(p_test->>'title', ''));
+  v_starts TIMESTAMPTZ := (p_test->>'startsAt')::TIMESTAMPTZ;
+  v_ends TIMESTAMPTZ := (p_test->>'endsAt')::TIMESTAMPTZ;
+  v_saved public.scheduled_tests;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND OR v_sess.role <> 'ADMIN' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'message', 'Administrator privileges required.');
+  END IF;
+
+  IF v_title = '' OR v_ends <= v_starts THEN
+    RETURN jsonb_build_object('ok', false, 'status', 400, 'message', 'Valid test title and start/end timing are required.');
+  END IF;
+
+  IF v_id IS NULL THEN
+    v_id := 'test-' || extensions.gen_random_uuid()::TEXT;
+  END IF;
+
+  INSERT INTO public.scheduled_tests (
+    id, title, description, target_division, questions_json,
+    starts_at, ends_at, duration_minutes, is_active, created_by_admin_id, updated_at
+  )
+  VALUES (
+    v_id,
+    v_title,
+    COALESCE(p_test->>'description', ''),
+    COALESCE(NULLIF(trim(COALESCE(p_test->>'targetDivision', '')), ''), 'all'),
+    COALESCE(p_test->'questions', '[]'::jsonb),
+    v_starts,
+    v_ends,
+    GREATEST(1, LEAST(240, COALESCE((p_test->>'durationMinutes')::INTEGER, 15))),
+    COALESCE((p_test->>'isActive')::BOOLEAN, true),
+    v_sess.user_id,
+    now()
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    title = excluded.title,
+    description = excluded.description,
+    target_division = excluded.target_division,
+    questions_json = excluded.questions_json,
+    starts_at = excluded.starts_at,
+    ends_at = excluded.ends_at,
+    duration_minutes = excluded.duration_minutes,
+    is_active = excluded.is_active,
+    updated_at = now()
+  RETURNING * INTO v_saved;
+
+  RETURN jsonb_build_object('ok', true, 'test', public._cv_format_test(v_saved, true, NULL, 0), 'message', 'Test saved successfully!');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_admin_delete_test(p_token TEXT, p_test_id TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND OR v_sess.role <> 'ADMIN' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'message', 'Administrator privileges required.');
+  END IF;
+  DELETE FROM public.scheduled_tests WHERE id = p_test_id;
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_admin_get_test_submissions(p_token TEXT, p_test_id TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_rows JSONB;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND OR v_sess.role <> 'ADMIN' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'message', 'Administrator privileges required.');
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(row_to_json(r)), '[]'::jsonb)
+  INTO v_rows
+  FROM (
+    SELECT
+      ts.id,
+      ts.user_id AS "studentId",
+      s.full_name AS "studentName",
+      s.roll_number AS "rollNumber",
+      COALESCE(s.division, '') AS "division",
+      s.email,
+      ts.score,
+      ts.max_score AS "maxScore",
+      ts.correct_count AS "correctCount",
+      ts.total_questions AS "totalQuestions",
+      CASE WHEN ts.max_score > 0 THEN round((ts.score::NUMERIC / ts.max_score::NUMERIC) * 100)::INTEGER ELSE 0 END AS "percentage",
+      COALESCE(ts.time_taken_seconds, 0) AS "timeTakenSeconds",
+      ts.submitted_at AS "submittedAt"
+    FROM public.test_submissions ts
+    JOIN public.students s ON s.id = ts.user_id
+    WHERE ts.test_id = p_test_id
+    ORDER BY ts.score DESC, ts.submitted_at ASC
+  ) r;
+
+  RETURN jsonb_build_object('ok', true, 'submissions', v_rows);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_student_get_live_tests(p_token TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_student public.students;
+  v_row public.scheduled_tests;
+  v_sub public.test_submissions;
+  v_live JSONB := '[]'::jsonb;
+  v_history JSONB := '[]'::jsonb;
+  v_target TEXT;
+  v_div TEXT;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND OR v_sess.role <> 'STUDENT' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 401, 'message', 'Student authentication required.');
+  END IF;
+
+  SELECT * INTO v_student FROM public.students WHERE id = v_sess.user_id;
+  v_div := lower(trim(COALESCE(v_student.division, '')));
+
+  FOR v_row IN SELECT * FROM public.scheduled_tests ORDER BY starts_at ASC
+  LOOP
+    SELECT * INTO v_sub FROM public.test_submissions WHERE test_id = v_row.id AND user_id = v_student.id;
+    v_target := lower(trim(COALESCE(v_row.target_division, 'all')));
+    IF (v_target = 'all' OR v_target = '' OR v_target = v_div)
+       AND COALESCE(v_row.is_active, true)
+       AND now() >= v_row.starts_at
+       AND now() <= v_row.ends_at THEN
+      v_live := v_live || jsonb_build_array(public._cv_format_test(v_row, v_sub IS NOT NULL, v_sub, 0));
+    END IF;
+    IF v_sub IS NOT NULL THEN
+      v_history := v_history || jsonb_build_array(public._cv_build_test_submission(v_row, v_sub));
+    END IF;
+  END LOOP;
+
+  RETURN jsonb_build_object('ok', true, 'serverTime', now(), 'liveTests', v_live, 'completedHistory', v_history);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_student_submit_test(
+  p_token TEXT,
+  p_test_id TEXT,
+  p_answers JSONB,
+  p_time_taken_seconds INTEGER DEFAULT 0
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_sess RECORD;
+  v_student public.students;
+  v_test public.scheduled_tests;
+  v_sub public.test_submissions;
+  v_q JSONB;
+  v_qid TEXT;
+  v_sel INTEGER;
+  v_corr INTEGER;
+  v_marks INTEGER;
+  v_score INTEGER := 0;
+  v_max INTEGER := 0;
+  v_correct INTEGER := 0;
+  v_count INTEGER := 0;
+  v_sub_id TEXT;
+BEGIN
+  SELECT * INTO v_sess FROM public._cv_validate_session(p_token);
+  IF NOT FOUND OR v_sess.role <> 'STUDENT' THEN
+    RETURN jsonb_build_object('ok', false, 'status', 401, 'message', 'Student authentication required.');
+  END IF;
+
+  SELECT * INTO v_student FROM public.students WHERE id = v_sess.user_id;
+  SELECT * INTO v_test FROM public.scheduled_tests WHERE id = p_test_id;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'status', 404, 'message', 'Test not found.');
+  END IF;
+
+  SELECT * INTO v_sub FROM public.test_submissions WHERE test_id = p_test_id AND user_id = v_student.id;
+  IF FOUND THEN
+    RETURN jsonb_build_object('ok', true, 'alreadySubmitted', true, 'submission', public._cv_build_test_submission(v_test, v_sub));
+  END IF;
+
+  IF NOT COALESCE(v_test.is_active, true) OR now() < v_test.starts_at OR now() > (v_test.ends_at + interval '30 seconds') THEN
+    RETURN jsonb_build_object('ok', false, 'status', 403, 'message', 'This test is no longer live for submissions.');
+  END IF;
+
+  FOR v_q IN SELECT * FROM jsonb_array_elements(COALESCE(v_test.questions_json, '[]'::jsonb))
+  LOOP
+    v_count := v_count + 1;
+    v_qid := v_q->>'id';
+    v_sel := COALESCE((p_answers->>v_qid)::INTEGER, -1);
+    v_corr := COALESCE((v_q->>'correctIndex')::INTEGER, 0);
+    v_marks := GREATEST(1, COALESCE((v_q->>'marks')::INTEGER, 1));
+    v_max := v_max + v_marks;
+    IF v_sel = v_corr THEN
+      v_score := v_score + v_marks;
+      v_correct := v_correct + 1;
+    END IF;
+  END LOOP;
+
+  v_sub_id := 'tsub-' || extensions.gen_random_uuid()::TEXT;
+  INSERT INTO public.test_submissions (
+    id, test_id, user_id, answers_json, score, max_score, correct_count, total_questions, time_taken_seconds
+  )
+  VALUES (
+    v_sub_id, p_test_id, v_student.id, COALESCE(p_answers, '{}'::jsonb), v_score, v_max, v_correct, v_count, GREATEST(0, COALESCE(p_time_taken_seconds, 0))
+  )
+  RETURNING * INTO v_sub;
+
+  RETURN jsonb_build_object('ok', true, 'alreadySubmitted', false, 'submission', public._cv_build_test_submission(v_test, v_sub));
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.rpc_admin_list_tests(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_save_test(TEXT, JSONB) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_delete_test(TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_get_test_submissions(TEXT, TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_student_get_live_tests(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_student_submit_test(TEXT, TEXT, JSONB, INTEGER) TO anon, authenticated;
+

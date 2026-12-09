@@ -21,6 +21,7 @@ import { Progress } from '@/pages/user/Progress';
 import { Profile } from '@/pages/user/Profile';
 import { Settings } from '@/pages/user/Settings';
 import { Leaderboard } from '@/pages/user/Leaderboard';
+import { StudentTests } from '@/pages/user/StudentTests';
 import { CGameView } from '@/pages/user/CGameView';
 import { CppGameView } from '@/pages/user/CppGameView';
 import { FccStepWorkspace } from '@/components/fcc-learn/FccStepWorkspace';
@@ -31,6 +32,7 @@ import { StudentsManagement } from '@/pages/admin/StudentsManagement';
 import { CourseManagement } from '@/pages/admin/CourseManagement';
 import { PracticalManagement } from '@/pages/admin/PracticalManagement';
 import { QuizManagement } from '@/pages/admin/QuizManagement';
+import { TestManagement } from '@/pages/admin/TestManagement';
 import { AnnouncementsManagement } from '@/pages/admin/AnnouncementsManagement';
 import { AnalyticsReports } from '@/pages/admin/AnalyticsReports';
 import { StageManagement } from '@/pages/admin/StageManagement';
@@ -153,6 +155,8 @@ export const AppContent: React.FC = () => {
           return <PracticalManagement />;
         case 'admin-quizzes':
           return <QuizManagement />;
+        case 'admin-tests':
+          return <TestManagement />;
         case 'admin-announcements':
           return <AnnouncementsManagement />;
         case 'admin-analytics':
@@ -219,6 +223,8 @@ export const AppContent: React.FC = () => {
         return <Settings />;
       case 'leaderboard':
         return <Leaderboard onNavigate={handleNavigate} />;
+      case 'student-tests':
+        return <StudentTests />;
       default:
         return <NotFoundView invalidPath={currentRoute} />;
     }

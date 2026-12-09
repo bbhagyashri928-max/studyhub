@@ -16,10 +16,12 @@ import {
   X,
   Copy,
   Check,
+  ClipboardCheck,
 } from 'lucide-react';
 
 interface StudentAccountsManagerProps {
   showOverviewCards?: boolean;
+  onNavigate?: (route: string) => void;
 }
 
 const DIVISION_PRESETS = ['Div A', 'Div B', 'Div C', 'Div D'];
@@ -63,6 +65,7 @@ const DivisionField: React.FC<DivisionFieldProps> = ({ value, onChange }) => (
 
 export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
   showOverviewCards = true,
+  onNavigate,
 }) => {
   const [overview, setOverview] = useState<AdminOverviewStats>({
     totalStudents: 0,
@@ -306,17 +309,29 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setCreateError('');
-            setIsCreateOpen(true);
-          }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-navy-950 font-extrabold text-xs sm:text-sm shadow-md transition-all flex-shrink-0"
-        >
-          <UserPlus className="w-4 h-4 stroke-[2.5]" />
-          <span>Create New Account</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('admin-tests')}
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-extrabold text-xs sm:text-sm shadow-sm transition-all"
+            >
+              <ClipboardCheck className="w-4 h-4" />
+              <span>Test Builder</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setCreateError('');
+              setIsCreateOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-navy-950 font-extrabold text-xs sm:text-sm shadow-md transition-all"
+          >
+            <UserPlus className="w-4 h-4 stroke-[2.5]" />
+            <span>Create New Account</span>
+          </button>
+        </div>
       </div>
 
       {/* Toast Notification */}

@@ -316,4 +316,96 @@ describe('CodeViva Gamified Stage & Admin Backend APIs (SQLite Mode)', () => {
     assert.equal(studentRow.unit1CompletedStages, 30);
     assert.ok(analyticsRes.data.recentQuizzes.length >= 1);
   });
+
+  it('creates timed Google-Form tests, enforces live schedule window & division, grades answers, and shows score', async () => {
+    const now = Date.now();
+    // 1. Live test matching student's Div B
+    const liveTestRes = await apiCall(handler, '/api/admin/tests', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        title: 'Unit 1 Live Form Test',
+        description: 'Timed assessment for Div B',
+        targetDivision: 'Div B',
+        startsAt: new Date(now - 60_000).toISOString(),
+        endsAt: new Date(now + 15 * 60_000).toISOString(),
+        durationMinutes: 15,
+        isActive: true,
+        questions: [
+          {
+            id: 'q1',
+            question: 'Who developed the C programming language?',
+            options: ['Dennis Ritchie', 'James Gosling', 'Guido van Rossum', 'Bjarne Stroustrup'],
+            correctIndex: 0,
+            marks: 2,
+            explanation: 'Dennis Ritchie created C at Bell Labs.',
+          },
+          {
+            id: 'q2',
+            question: 'Which symbol denotes Decision in a flowchart?',
+            options: ['Oval', 'Rectangle', 'Diamond', 'Circle'],
+            correctIndex: 2,
+            marks: 3,
+            explanation: 'Diamonds represent decision branching.',
+          },
+        ],
+      },
+    });
+    assert.equal(liveTestRes.status, 201);
+    const liveTestId = liveTestRes.data.test.id;
+
+    // 2. Expired test -> must NOT show in live tests for students
+    const expiredTestRes = await apiCall(handler, '/api/admin/tests', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        title: 'Expired Form Test',
+        targetDivision: 'all',
+        startsAt: new Date(now - 30 * 60_000).toISOString(),
+        endsAt: new Date(now - 5 * 60_000).toISOString(),
+        durationMinutes: 10,
+        isActive: true,
+        questions: [
+          { id: 'eq1', question: 'Test?', options: ['Yes', 'No'], correctIndex: 0, marks: 1 },
+        ],
+      },
+    });
+    assert.equal(expiredTestRes.status, 201);
+
+    // 3. Student fetches live tests -> sees ONLY liveTestId, without pre-submission answer key
+    const stuLiveRes = await apiCall(handler, '/api/student/tests/live', {
+      method: 'GET',
+      cookie: studentCookie,
+    });
+    assert.equal(stuLiveRes.status, 200);
+    assert.equal(stuLiveRes.data.liveTests.length, 1);
+    assert.equal(stuLiveRes.data.liveTests[0].id, liveTestId);
+    assert.equal(stuLiveRes.data.liveTests[0].questions[0].correctIndex, undefined);
+
+    // 4. Student submits 1 correct (q2 -> 3 marks) and 1 wrong (q1 -> 0 marks)
+    const submitRes = await apiCall(handler, `/api/student/tests/${liveTestId}/submit`, {
+      method: 'POST',
+      cookie: studentCookie,
+      body: {
+        answers: { q1: 1, q2: 2 },
+        timeTakenSeconds: 45,
+      },
+    });
+    assert.equal(submitRes.status, 200);
+    assert.equal(submitRes.data.submission.score, 3);
+    assert.equal(submitRes.data.submission.maxScore, 5);
+    assert.equal(submitRes.data.submission.correctCount, 1);
+    assert.equal(submitRes.data.submission.percentage, 60);
+    assert.equal(submitRes.data.submission.breakdown[0].correctIndex, 0);
+
+    // 5. Admin views student submissions & score
+    const adminSubsRes = await apiCall(handler, `/api/admin/tests/${liveTestId}/submissions`, {
+      method: 'GET',
+      cookie: adminCookie,
+    });
+    assert.equal(adminSubsRes.status, 200);
+    assert.equal(adminSubsRes.data.submissions.length, 1);
+    assert.equal(adminSubsRes.data.submissions[0].score, 3);
+    assert.equal(adminSubsRes.data.submissions[0].division, 'Div B');
+  });
 });

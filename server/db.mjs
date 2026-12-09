@@ -179,6 +179,40 @@ export function getDatabase() {
 
     INSERT OR IGNORE INTO learning_settings (key, value, updated_at)
     VALUES ('stage_lock', '{"sequentialLockEnabled":true}', datetime('now'));
+
+    CREATE TABLE IF NOT EXISTS scheduled_tests (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      target_division TEXT NOT NULL DEFAULT 'all',
+      questions_json TEXT NOT NULL DEFAULT '[]',
+      starts_at TEXT NOT NULL,
+      ends_at TEXT NOT NULL,
+      duration_minutes INTEGER NOT NULL DEFAULT 15,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_by_admin_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS test_submissions (
+      id TEXT PRIMARY KEY,
+      test_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      answers_json TEXT NOT NULL DEFAULT '{}',
+      score INTEGER NOT NULL DEFAULT 0,
+      max_score INTEGER NOT NULL DEFAULT 0,
+      correct_count INTEGER NOT NULL DEFAULT 0,
+      total_questions INTEGER NOT NULL DEFAULT 0,
+      time_taken_seconds INTEGER NOT NULL DEFAULT 0,
+      submitted_at TEXT NOT NULL,
+      UNIQUE (test_id, user_id),
+      FOREIGN KEY (test_id) REFERENCES scheduled_tests(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES students(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_test_submissions_test_id
+      ON test_submissions (test_id);
   `);
 
   seedDefaultAdmin(db);

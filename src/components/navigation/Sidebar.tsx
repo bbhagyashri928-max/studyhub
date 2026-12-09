@@ -4,7 +4,7 @@ import { useNavigation } from '@/context/NavigationContext';
 import { 
   Home, BarChart3, Bookmark, 
   User, Settings, LogOut, ChevronDown, 
-  Terminal, Gamepad2, Trophy, Users, ShieldCheck, Layers, Award, Megaphone, BookOpen
+  Terminal, Gamepad2, Trophy, Users, ShieldCheck, Layers, Award, Megaphone, BookOpen, ClipboardCheck
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -96,6 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {[
               { id: 'admin-overview', label: 'Admin Dashboard', icon: ShieldCheck },
               { id: 'admin-students', label: 'Student Accounts', icon: Users },
+              { id: 'admin-tests', label: 'Tests (Timed Forms)', icon: ClipboardCheck },
               { id: 'admin-courses', label: 'Courses & Units', icon: BookOpen },
               { id: 'admin-stages', label: 'Learning Stages', icon: Layers },
               { id: 'admin-practicals', label: 'Practical Labs', icon: Terminal },
@@ -348,6 +349,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="text-[9px] font-bold uppercase bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/30 flex-shrink-0">
               XP
             </span>
+          </button>
+
+          {/* 6.5. Live Tests */}
+          <button
+            onClick={() => handleItemClick('student-tests')}
+            className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all text-left ${
+              currentRoute === 'student-tests'
+                ? 'bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30'
+                : 'text-slate-300 hover:bg-[#13223B] hover:text-white'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-5 h-5 flex items-center justify-center flex-shrink-0">
+                <ClipboardCheck className={`w-4 h-4 ${currentRoute === 'student-tests' ? 'text-emerald-400' : 'text-slate-400'}`} />
+              </span>
+              <span className="truncate">Tests</span>
+            </div>
           </button>
 
           {/* 7. Notes */}

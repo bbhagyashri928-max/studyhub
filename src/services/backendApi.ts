@@ -1,4 +1,13 @@
-import { CourseId, QuizAttempt, StudentProgress, UserProfile } from '@/types';
+import {
+  CourseId,
+  QuizAttempt,
+  ScheduledTest,
+  ScheduledTestQuestion,
+  StudentProgress,
+  TestAdminSubmissionRow,
+  TestSubmissionResult,
+  UserProfile,
+} from '@/types';
 import { isSupabaseConfigured, supabase } from './supabaseClient';
 
 const SESSION_TOKEN_KEY = 'codeviva_cloud_session_token';
@@ -799,5 +808,171 @@ export const backendApi = {
       students: Array.isArray(data.students) ? data.students : [],
       recentQuizzes: Array.isArray(data.recentQuizzes) ? data.recentQuizzes : [],
     };
+  },
+
+  async adminListTests(): Promise<ScheduledTest[]> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return [];
+      const res = await callRpc<{ ok: boolean; tests?: ScheduledTest[] }>('rpc_admin_list_tests', {
+        p_token: token,
+      });
+      return res?.ok && Array.isArray(res.tests) ? res.tests : [];
+    }
+
+    const res = await fetch('/api/admin/tests', { credentials: 'include' });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => null);
+    return Array.isArray(data?.tests) ? (data.tests as ScheduledTest[]) : [];
+  },
+
+  async adminSaveTest(payload: {
+    id?: string;
+    title: string;
+    description: string;
+    targetDivision: string;
+    questions: ScheduledTestQuestion[];
+    startsAt: string;
+    endsAt: string;
+    durationMinutes: number;
+    isActive: boolean;
+  }): Promise<{ ok: boolean; test?: ScheduledTest; message?: string }> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return { ok: false, message: 'Administrator session expired.' };
+      const res = await callRpc<{ ok: boolean; test?: ScheduledTest; message?: string }>(
+        'rpc_admin_save_test',
+        { p_token: token, p_test: payload }
+      );
+      if (!res?.ok) {
+        return { ok: false, message: res?.message || 'Failed to save test.' };
+      }
+      return { ok: true, test: res.test, message: res.message };
+    }
+
+    const res = await fetch('/api/admin/tests', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, message: data.message || 'Failed to save test.' };
+    }
+    return { ok: true, test: data.test as ScheduledTest, message: data.message };
+  },
+
+  async adminDeleteTest(testId: string): Promise<{ ok: boolean; message?: string }> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return { ok: false, message: 'Administrator session expired.' };
+      const res = await callRpc<{ ok: boolean; message?: string }>('rpc_admin_delete_test', {
+        p_token: token,
+        p_test_id: testId,
+      });
+      return res?.ok ? { ok: true } : { ok: false, message: res?.message || 'Failed to delete test.' };
+    }
+
+    const res = await fetch(`/api/admin/tests/${encodeURIComponent(testId)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    const data = await res.json().catch(() => ({}));
+    return res.ok ? { ok: true } : { ok: false, message: data.message || 'Failed to delete test.' };
+  },
+
+  async adminGetTestSubmissions(testId: string): Promise<TestAdminSubmissionRow[]> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return [];
+      const res = await callRpc<{ ok: boolean; submissions?: TestAdminSubmissionRow[] }>(
+        'rpc_admin_get_test_submissions',
+        { p_token: token, p_test_id: testId }
+      );
+      return res?.ok && Array.isArray(res.submissions) ? res.submissions : [];
+    }
+
+    const res = await fetch(`/api/admin/tests/${encodeURIComponent(testId)}/submissions`, {
+      credentials: 'include',
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => null);
+    return Array.isArray(data?.submissions) ? (data.submissions as TestAdminSubmissionRow[]) : [];
+  },
+
+  async getLiveStudentTests(): Promise<{
+    serverTime: string;
+    liveTests: ScheduledTest[];
+    completedHistory: TestSubmissionResult[];
+  }> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) {
+        return { serverTime: new Date().toISOString(), liveTests: [], completedHistory: [] };
+      }
+      const res = await callRpc<{
+        ok: boolean;
+        serverTime?: string;
+        liveTests?: ScheduledTest[];
+        completedHistory?: TestSubmissionResult[];
+      }>('rpc_student_get_live_tests', { p_token: token });
+      if (!res?.ok) {
+        return { serverTime: new Date().toISOString(), liveTests: [], completedHistory: [] };
+      }
+      return {
+        serverTime: res.serverTime || new Date().toISOString(),
+        liveTests: Array.isArray(res.liveTests) ? res.liveTests : [],
+        completedHistory: Array.isArray(res.completedHistory) ? res.completedHistory : [],
+      };
+    }
+
+    const res = await fetch('/api/student/tests/live', { credentials: 'include' });
+    if (!res.ok) {
+      return { serverTime: new Date().toISOString(), liveTests: [], completedHistory: [] };
+    }
+    const data = await res.json().catch(() => null);
+    return {
+      serverTime: data?.serverTime || new Date().toISOString(),
+      liveTests: Array.isArray(data?.liveTests) ? data.liveTests : [],
+      completedHistory: Array.isArray(data?.completedHistory) ? data.completedHistory : [],
+    };
+  },
+
+  async submitStudentTest(
+    testId: string,
+    answers: Record<string, number>,
+    timeTakenSeconds: number
+  ): Promise<{ ok: boolean; submission?: TestSubmissionResult; message?: string }> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return { ok: false, message: 'Session expired. Please sign in again.' };
+      const res = await callRpc<{
+        ok: boolean;
+        submission?: TestSubmissionResult;
+        message?: string;
+      }>('rpc_student_submit_test', {
+        p_token: token,
+        p_test_id: testId,
+        p_answers: answers,
+        p_time_taken_seconds: timeTakenSeconds,
+      });
+      if (!res?.ok || !res.submission) {
+        return { ok: false, message: res?.message || 'Unable to submit test.' };
+      }
+      return { ok: true, submission: res.submission };
+    }
+
+    const res = await fetch(`/api/student/tests/${encodeURIComponent(testId)}/submit`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers, timeTakenSeconds }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.submission) {
+      return { ok: false, message: data.message || 'Unable to submit test.' };
+    }
+    return { ok: true, submission: data.submission as TestSubmissionResult };
   },
 };

@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useProgress } from '@/context/ProgressContext';
 import { useBackInterceptor } from '@/context/NavigationContext';
 import { DeveloperCredit } from '@/components/common/DeveloperCredit';
+import { backendApi } from '@/services/backendApi';
 import { db } from '@/services/db';
+import { ScheduledTest } from '@/types';
 import { 
   BookOpen, ArrowRight, CheckCircle2, 
   FileText, Zap, BarChart2, Award, 
-  X
+  X, Clock, ClipboardCheck
 } from 'lucide-react';
 
 interface DashboardProps {
@@ -20,8 +22,43 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   } = useProgress();
 
   const [isAchievementModalOpen, setIsAchievementModalOpen] = useState(false);
+  const [liveTests, setLiveTests] = useState<ScheduledTest[]>([]);
+  const [nowMs, setNowMs] = useState(Date.now());
 
   useBackInterceptor(isAchievementModalOpen, () => setIsAchievementModalOpen(false));
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchLive = async () => {
+      try {
+        const res = await backendApi.getLiveStudentTests();
+        if (mounted) setLiveTests(res.liveTests);
+      } catch {
+        // ignore background poll errors
+      }
+    };
+    fetchLive();
+    const poll = setInterval(fetchLive, 20000);
+    const clock = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      mounted = false;
+      clearInterval(poll);
+      clearInterval(clock);
+    };
+  }, []);
+
+  const activeLiveTests = liveTests.filter((t) => {
+    const start = Date.parse(t.startsAt);
+    const end = Date.parse(t.endsAt);
+    return t.isActive && nowMs >= start && nowMs <= end;
+  });
+
+  const formatRemaining = (endsAt: string) => {
+    const diff = Math.max(0, Math.floor((Date.parse(endsAt) - nowMs) / 1000));
+    const mins = Math.floor(diff / 60);
+    const secs = diff % 60;
+    return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  };
 
   const cPercent = getCProgressPercentage();
   const cppPercent = getCppProgressPercentage();
@@ -55,10 +92,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
 
           {/* Action 2: Live Test */}
           <button
-            onClick={() => onNavigate('practical-lab?course=c')}
-            className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-cyan-50/90 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/40 hover:bg-cyan-100/80 dark:hover:bg-cyan-900/30 text-cyan-900 dark:text-cyan-200 flex flex-col items-center justify-center gap-1.5 shadow-2xs hover:shadow-soft transition-all duration-200 active:scale-95 group"
-            title="Launch Practical Code Tests & Sandbox"
+            onClick={() => onNavigate('student-tests')}
+            className="relative p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-cyan-50/90 dark:bg-cyan-950/25 border border-cyan-200/80 dark:border-cyan-800/40 hover:bg-cyan-100/80 dark:hover:bg-cyan-900/30 text-cyan-900 dark:text-cyan-200 flex flex-col items-center justify-center gap-1.5 shadow-2xs hover:shadow-soft transition-all duration-200 active:scale-95 group"
+            title="Open Timed Live Tests"
           >
+            {activeLiveTests.length > 0 && (
+              <span className="absolute -top-1.5 right-1 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[8px] font-black uppercase tracking-wider shadow-xs animate-pulse">
+                Live
+              </span>
+            )}
             <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-cyan-500 text-navy-950 flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform flex-shrink-0">
               <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current stroke-[2.5]" />
             </div>
@@ -97,6 +139,54 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
 
         </div>
       </section>
+
+      {/* Live Scheduled Tests Banner — Strictly visible only during Admin's assigned window */}
+      {activeLiveTests.length > 0 && (
+        <section className="space-y-2.5 animate-in fade-in duration-200">
+          {activeLiveTests.map((liveTest) => (
+            <div
+              key={liveTest.id}
+              className="rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#044E39] via-[#065F46] to-[#0B1528] border border-emerald-500/40 p-4 sm:p-5 text-white shadow-soft-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1">
+                    <ClipboardCheck className="w-3 h-3" />
+                    Live Test Active
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 text-[10px] font-bold inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    Ends in {formatRemaining(liveTest.endsAt)}
+                  </span>
+                </div>
+                <h3 className="text-base sm:text-lg font-extrabold truncate">{liveTest.title}</h3>
+                <p className="text-[11px] text-emerald-100/80">
+                  {liveTest.questionCount} Questions &bull; {liveTest.totalMarks} Marks &bull;{' '}
+                  {liveTest.durationMinutes} min timer
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('student-tests')}
+                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-navy-950 font-extrabold text-xs shadow-sm inline-flex items-center justify-center gap-1.5 flex-shrink-0"
+              >
+                {liveTest.submission ? (
+                  <span>
+                    Score: {liveTest.submission.score}/{liveTest.submission.maxScore} (
+                    {liveTest.submission.percentage}%)
+                  </span>
+                ) : (
+                  <>
+                    <span>Take Test Now</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {/* =========================================================================
           2. COMPACT STUDYHUB BANNER ("little bit small")
@@ -214,6 +304,54 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
 
         </div>
       </section>
+
+      {/* Live Scheduled Tests Banner — Strictly visible only during Admin's assigned window */}
+      {activeLiveTests.length > 0 && (
+        <section className="space-y-2.5 animate-in fade-in duration-200">
+          {activeLiveTests.map((liveTest) => (
+            <div
+              key={liveTest.id}
+              className="rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#044E39] via-[#065F46] to-[#0B1528] border border-emerald-500/40 p-4 sm:p-5 text-white shadow-soft-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1">
+                    <ClipboardCheck className="w-3 h-3" />
+                    Live Test Active
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 text-[10px] font-bold inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    Ends in {formatRemaining(liveTest.endsAt)}
+                  </span>
+                </div>
+                <h3 className="text-base sm:text-lg font-extrabold truncate">{liveTest.title}</h3>
+                <p className="text-[11px] text-emerald-100/80">
+                  {liveTest.questionCount} Questions &bull; {liveTest.totalMarks} Marks &bull;{' '}
+                  {liveTest.durationMinutes} min timer
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('student-tests')}
+                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-navy-950 font-extrabold text-xs shadow-sm inline-flex items-center justify-center gap-1.5 flex-shrink-0"
+              >
+                {liveTest.submission ? (
+                  <span>
+                    Score: {liveTest.submission.score}/{liveTest.submission.maxScore} (
+                    {liveTest.submission.percentage}%)
+                  </span>
+                ) : (
+                  <>
+                    <span>Take Test Now</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {/* =========================================================================
           3. ACADEMY LEARNING CURRICULUM
@@ -346,6 +484,54 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
 
         </div>
       </section>
+
+      {/* Live Scheduled Tests Banner — Strictly visible only during Admin's assigned window */}
+      {activeLiveTests.length > 0 && (
+        <section className="space-y-2.5 animate-in fade-in duration-200">
+          {activeLiveTests.map((liveTest) => (
+            <div
+              key={liveTest.id}
+              className="rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#044E39] via-[#065F46] to-[#0B1528] border border-emerald-500/40 p-4 sm:p-5 text-white shadow-soft-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1">
+                    <ClipboardCheck className="w-3 h-3" />
+                    Live Test Active
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 text-[10px] font-bold inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    Ends in {formatRemaining(liveTest.endsAt)}
+                  </span>
+                </div>
+                <h3 className="text-base sm:text-lg font-extrabold truncate">{liveTest.title}</h3>
+                <p className="text-[11px] text-emerald-100/80">
+                  {liveTest.questionCount} Questions &bull; {liveTest.totalMarks} Marks &bull;{' '}
+                  {liveTest.durationMinutes} min timer
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('student-tests')}
+                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-navy-950 font-extrabold text-xs shadow-sm inline-flex items-center justify-center gap-1.5 flex-shrink-0"
+              >
+                {liveTest.submission ? (
+                  <span>
+                    Score: {liveTest.submission.score}/{liveTest.submission.maxScore} (
+                    {liveTest.submission.percentage}%)
+                  </span>
+                ) : (
+                  <>
+                    <span>Take Test Now</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {/* VB Developers Credit Footer */}
       <DeveloperCredit variant="footer" />

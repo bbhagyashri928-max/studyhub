@@ -157,6 +157,16 @@ function requireAdmin(req, res, db) {
   return auth;
 }
 
+function requireStudent(req, res, db) {
+  const auth = requireAuth(req, res, db);
+  if (!auth) return null;
+  if (auth.role !== 'STUDENT') {
+    sendJson(res, 403, { message: 'Student account required.' });
+    return null;
+  }
+  return auth;
+}
+
 export function createApiHandler() {
   const db = getDatabase();
 
@@ -1265,6 +1275,427 @@ export function createApiHandler() {
         `).all().map((q) => ({ ...q, passed: Boolean(q.passed) }));
 
         sendJson(res, 200, { ok: true, students, recentQuizzes });
+        return true;
+      }
+
+      // -----------------------------------------------------------------------
+      // SCHEDULED GOOGLE-FORM STYLE TESTS (ADMIN & STUDENT)
+      // -----------------------------------------------------------------------
+      const parseTestQuestions = (rawJson) => {
+        try {
+          const parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+          if (!Array.isArray(parsed)) return [];
+          return parsed.map((q, idx) => {
+            const options = Array.isArray(q?.options)
+              ? q.options.map((opt) => String(opt || '').trim()).filter(Boolean)
+              : [];
+            const maxOptIdx = Math.max(0, options.length - 1);
+            const rawCorrect = Number(q?.correctIndex ?? 0);
+            const correctIndex = Number.isInteger(rawCorrect)
+              ? Math.min(maxOptIdx, Math.max(0, rawCorrect))
+              : 0;
+            const marks = Math.max(1, Number(q?.marks || 1));
+            return {
+              id: String(q?.id || `tq-${idx + 1}`),
+              question: String(q?.question || '').trim(),
+              options,
+              correctIndex,
+              marks,
+              explanation: String(q?.explanation || '').trim(),
+            };
+          });
+        } catch {
+          return [];
+        }
+      };
+
+      const computeTestLiveStatus = (row, nowMs = Date.now()) => {
+        if (!row.is_active) return 'PAUSED';
+        const startMs = Date.parse(row.starts_at);
+        const endMs = Date.parse(row.ends_at);
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 'PAUSED';
+        if (nowMs < startMs) return 'SCHEDULED';
+        if (nowMs > endMs) return 'ENDED';
+        return 'LIVE';
+      };
+
+      const formatTestRow = (row, { includeAnswerKey = false, submission = null, submissionCount = 0 } = {}) => {
+        const questions = parseTestQuestions(row.questions_json);
+        const totalMarks = questions.reduce((sum, q) => sum + (q.marks || 1), 0);
+        const mappedQuestions = questions.map((q) => {
+          const base = {
+            id: q.id,
+            question: q.question,
+            options: q.options,
+            marks: q.marks,
+          };
+          if (includeAnswerKey || submission) {
+            base.correctIndex = q.correctIndex;
+            base.explanation = q.explanation;
+          }
+          return base;
+        });
+
+        return {
+          id: row.id,
+          title: row.title,
+          description: row.description || '',
+          targetDivision: row.target_division || 'all',
+          questions: mappedQuestions,
+          startsAt: row.starts_at,
+          endsAt: row.ends_at,
+          durationMinutes: Number(row.duration_minutes || 15),
+          isActive: Boolean(row.is_active),
+          totalMarks,
+          questionCount: questions.length,
+          submissionCount: Number(submissionCount || 0),
+          liveStatus: computeTestLiveStatus(row),
+          submission,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        };
+      };
+
+      const buildSubmissionResult = (testRow, subRow) => {
+        if (!subRow) return null;
+        const questions = parseTestQuestions(testRow.questions_json);
+        let answers = {};
+        try {
+          answers = JSON.parse(subRow.answers_json || '{}') || {};
+        } catch {
+          answers = {};
+        }
+        const breakdown = questions.map((q) => {
+          const rawSel = answers[q.id];
+          const selectedIndex = rawSel === undefined || rawSel === null ? -1 : Number(rawSel);
+          const isCorrect = selectedIndex === q.correctIndex;
+          return {
+            questionId: q.id,
+            question: q.question,
+            options: q.options,
+            selectedIndex,
+            correctIndex: q.correctIndex,
+            isCorrect,
+            marks: q.marks,
+            marksEarned: isCorrect ? q.marks : 0,
+            explanation: q.explanation || '',
+          };
+        });
+        const maxScore = Number(subRow.max_score || 0);
+        const score = Number(subRow.score || 0);
+        return {
+          id: subRow.id,
+          testId: subRow.test_id,
+          testTitle: testRow.title,
+          score,
+          maxScore,
+          correctCount: Number(subRow.correct_count || 0),
+          totalQuestions: Number(subRow.total_questions || questions.length),
+          percentage: maxScore > 0 ? Math.round((score / maxScore) * 100) : 0,
+          timeTakenSeconds: Number(subRow.time_taken_seconds || 0),
+          submittedAt: subRow.submitted_at,
+          breakdown,
+        };
+      };
+
+      if (pathname === '/api/admin/tests' && method === 'GET') {
+        const auth = requireAdmin(req, res, db);
+        if (!auth) return true;
+
+        const rows = db
+          .prepare(`
+            SELECT t.*,
+              (SELECT COUNT(*) FROM test_submissions s WHERE s.test_id = t.id) AS submission_count
+            FROM scheduled_tests t
+            ORDER BY datetime(t.starts_at) DESC, datetime(t.created_at) DESC
+          `)
+          .all();
+
+        sendJson(res, 200, {
+          ok: true,
+          tests: rows.map((row) =>
+            formatTestRow(row, { includeAnswerKey: true, submissionCount: row.submission_count })
+          ),
+        });
+        return true;
+      }
+
+      if (pathname === '/api/admin/tests' && method === 'POST') {
+        const auth = requireAdmin(req, res, db);
+        if (!auth) return true;
+
+        const body = await readJsonBody(req);
+        const title = String(body.title || '').trim();
+        const description = String(body.description || '').trim();
+        const targetDivision = String(body.targetDivision || 'all').trim() || 'all';
+        const startsAt = String(body.startsAt || '').trim();
+        const endsAt = String(body.endsAt || '').trim();
+        const durationMinutes = Math.max(1, Math.min(240, Number(body.durationMinutes || 15)));
+        const isActive = body.isActive !== false ? 1 : 0;
+        const questions = parseTestQuestions(body.questions);
+
+        if (!title) {
+          sendJson(res, 400, { message: 'Test title is required.' });
+          return true;
+        }
+        const startMs = Date.parse(startsAt);
+        const endMs = Date.parse(endsAt);
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+          sendJson(res, 400, { message: 'End time must be after start time.' });
+          return true;
+        }
+        if (questions.length === 0 || questions.some((q) => !q.question || q.options.length < 2)) {
+          sendJson(res, 400, {
+            message: 'Add at least 1 valid question with 2+ options and a selected answer.',
+          });
+          return true;
+        }
+
+        const now = new Date().toISOString();
+        const id = body.id ? String(body.id).trim() : `test-${crypto.randomUUID()}`;
+        const existing = db.prepare('SELECT id, created_at FROM scheduled_tests WHERE id = ?').get(id);
+
+        if (existing) {
+          db.prepare(`
+            UPDATE scheduled_tests
+            SET title = ?, description = ?, target_division = ?, questions_json = ?,
+                starts_at = ?, ends_at = ?, duration_minutes = ?, is_active = ?, updated_at = ?
+            WHERE id = ?
+          `).run(
+            title,
+            description,
+            targetDivision,
+            JSON.stringify(questions),
+            new Date(startMs).toISOString(),
+            new Date(endMs).toISOString(),
+            durationMinutes,
+            isActive,
+            now,
+            id
+          );
+        } else {
+          db.prepare(`
+            INSERT INTO scheduled_tests (
+              id, title, description, target_division, questions_json,
+              starts_at, ends_at, duration_minutes, is_active, created_by_admin_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            id,
+            title,
+            description,
+            targetDivision,
+            JSON.stringify(questions),
+            new Date(startMs).toISOString(),
+            new Date(endMs).toISOString(),
+            durationMinutes,
+            isActive,
+            auth.row.id,
+            now,
+            now
+          );
+        }
+
+        const saved = db.prepare('SELECT * FROM scheduled_tests WHERE id = ?').get(id);
+        sendJson(res, existing ? 200 : 201, {
+          ok: true,
+          test: formatTestRow(saved, { includeAnswerKey: true }),
+          message: existing ? 'Test updated successfully!' : 'Test scheduled successfully!',
+        });
+        return true;
+      }
+
+      const adminTestSubMatch = pathname.match(/^\/api\/admin\/tests\/([^/]+)\/submissions$/);
+      if (adminTestSubMatch && method === 'GET') {
+        const auth = requireAdmin(req, res, db);
+        if (!auth) return true;
+        const testId = decodeURIComponent(adminTestSubMatch[1]);
+        const rows = db
+          .prepare(`
+            SELECT ts.*, s.full_name, s.roll_number, s.division, s.email
+            FROM test_submissions ts
+            JOIN students s ON s.id = ts.user_id
+            WHERE ts.test_id = ?
+            ORDER BY ts.score DESC, datetime(ts.submitted_at) ASC
+          `)
+          .all(testId);
+
+        sendJson(res, 200, {
+          ok: true,
+          submissions: rows.map((r) => {
+            const maxScore = Number(r.max_score || 0);
+            const score = Number(r.score || 0);
+            return {
+              id: r.id,
+              studentId: r.user_id,
+              studentName: r.full_name,
+              rollNumber: r.roll_number,
+              division: r.division || '',
+              email: r.email,
+              score,
+              maxScore,
+              correctCount: Number(r.correct_count || 0),
+              totalQuestions: Number(r.total_questions || 0),
+              percentage: maxScore > 0 ? Math.round((score / maxScore) * 100) : 0,
+              timeTakenSeconds: Number(r.time_taken_seconds || 0),
+              submittedAt: r.submitted_at,
+            };
+          }),
+        });
+        return true;
+      }
+
+      const adminTestMatch = pathname.match(/^\/api\/admin\/tests\/([^/]+)$/);
+      if (adminTestMatch && method === 'DELETE') {
+        const auth = requireAdmin(req, res, db);
+        if (!auth) return true;
+        const testId = decodeURIComponent(adminTestMatch[1]);
+        const info = db.prepare('DELETE FROM scheduled_tests WHERE id = ?').run(testId);
+        if (!info.changes) {
+          sendJson(res, 404, { message: 'Test not found.' });
+          return true;
+        }
+        sendJson(res, 200, { ok: true, message: 'Test deleted.' });
+        return true;
+      }
+
+      if (pathname === '/api/student/tests/live' && method === 'GET') {
+        const auth = requireStudent(req, res, db);
+        if (!auth) return true;
+
+        const nowMs = Date.now();
+        const studentDiv = (auth.row.division || '').trim().toLowerCase();
+        const allTests = db
+          .prepare('SELECT * FROM scheduled_tests ORDER BY datetime(starts_at) ASC')
+          .all();
+
+        const submissions = db
+          .prepare('SELECT * FROM test_submissions WHERE user_id = ?')
+          .all(auth.row.id);
+        const subMap = new Map(submissions.map((s) => [s.test_id, s]));
+
+        const liveTests = [];
+        const completedHistory = [];
+
+        for (const row of allTests) {
+          const targetDiv = (row.target_division || 'all').trim().toLowerCase();
+          const divisionMatches = targetDiv === 'all' || targetDiv === '' || targetDiv === studentDiv;
+          const existingSub = subMap.get(row.id) || null;
+          const status = computeTestLiveStatus(row, nowMs);
+
+          if (divisionMatches && status === 'LIVE') {
+            liveTests.push(
+              formatTestRow(row, {
+                includeAnswerKey: Boolean(existingSub),
+                submission: buildSubmissionResult(row, existingSub),
+              })
+            );
+          }
+
+          if (existingSub) {
+            completedHistory.push(buildSubmissionResult(row, existingSub));
+          }
+        }
+
+        completedHistory.sort(
+          (a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt)
+        );
+
+        sendJson(res, 200, {
+          ok: true,
+          serverTime: new Date(nowMs).toISOString(),
+          liveTests,
+          completedHistory,
+        });
+        return true;
+      }
+
+      const submitTestMatch = pathname.match(/^\/api\/student\/tests\/([^/]+)\/submit$/);
+      if (submitTestMatch && method === 'POST') {
+        const auth = requireStudent(req, res, db);
+        if (!auth) return true;
+        const testId = decodeURIComponent(submitTestMatch[1]);
+        const row = db.prepare('SELECT * FROM scheduled_tests WHERE id = ?').get(testId);
+        if (!row) {
+          sendJson(res, 404, { message: 'Test not found.' });
+          return true;
+        }
+
+        const existingSub = db
+          .prepare('SELECT * FROM test_submissions WHERE test_id = ? AND user_id = ?')
+          .get(testId, auth.row.id);
+        if (existingSub) {
+          sendJson(res, 200, {
+            ok: true,
+            alreadySubmitted: true,
+            submission: buildSubmissionResult(row, existingSub),
+          });
+          return true;
+        }
+
+        const nowMs = Date.now();
+        const startMs = Date.parse(row.starts_at);
+        const endMs = Date.parse(row.ends_at);
+        // Allow 30s clock/network grace after endMs for timer auto-submission
+        if (!row.is_active || nowMs < startMs || nowMs > endMs + 30000) {
+          sendJson(res, 403, { message: 'This test is no longer live for submissions.' });
+          return true;
+        }
+
+        const studentDiv = (auth.row.division || '').trim().toLowerCase();
+        const targetDiv = (row.target_division || 'all').trim().toLowerCase();
+        if (targetDiv !== 'all' && targetDiv !== '' && targetDiv !== studentDiv) {
+          sendJson(res, 403, { message: 'This test is assigned to another division.' });
+          return true;
+        }
+
+        const body = await readJsonBody(req);
+        const rawAnswers = body.answers && typeof body.answers === 'object' ? body.answers : {};
+        const timeTakenSeconds = Math.max(0, Number(body.timeTakenSeconds || 0));
+        const questions = parseTestQuestions(row.questions_json);
+
+        let score = 0;
+        let maxScore = 0;
+        let correctCount = 0;
+        const cleanAnswers = {};
+
+        for (const q of questions) {
+          maxScore += q.marks;
+          const rawSel = rawAnswers[q.id];
+          const selectedIndex = rawSel === undefined || rawSel === null ? -1 : Number(rawSel);
+          cleanAnswers[q.id] = selectedIndex;
+          if (selectedIndex === q.correctIndex) {
+            score += q.marks;
+            correctCount += 1;
+          }
+        }
+
+        const subId = `tsub-${crypto.randomUUID()}`;
+        const submittedAt = new Date().toISOString();
+
+        db.prepare(`
+          INSERT INTO test_submissions (
+            id, test_id, user_id, answers_json, score, max_score,
+            correct_count, total_questions, time_taken_seconds, submitted_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          subId,
+          testId,
+          auth.row.id,
+          JSON.stringify(cleanAnswers),
+          score,
+          maxScore,
+          correctCount,
+          questions.length,
+          timeTakenSeconds,
+          submittedAt
+        );
+
+        const savedSub = db.prepare('SELECT * FROM test_submissions WHERE id = ?').get(subId);
+        sendJson(res, 200, {
+          ok: true,
+          alreadySubmitted: false,
+          submission: buildSubmissionResult(row, savedSub),
+        });
         return true;
       }
 

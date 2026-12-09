@@ -21,12 +21,14 @@ export type AppPageId =
   | 'leaderboard'
   | 'profile'
   | 'settings'
+  | 'student-tests'
   | 'admin-overview'
   | 'admin-students'
   | 'admin-courses'
   | 'admin-stages'
   | 'admin-practicals'
   | 'admin-quizzes'
+  | 'admin-tests'
   | 'admin-announcements'
   | 'admin-analytics'
   | 'not-found';
@@ -112,12 +114,14 @@ const VALID_PAGES = new Set<AppPageId>([
   'leaderboard',
   'profile',
   'settings',
+  'student-tests',
   'admin-overview',
   'admin-students',
   'admin-courses',
   'admin-stages',
   'admin-practicals',
   'admin-quizzes',
+  'admin-tests',
   'admin-announcements',
   'admin-analytics',
   'not-found',
