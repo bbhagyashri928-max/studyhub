@@ -30,6 +30,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   useEffect(() => {
     let mounted = true;
     const fetchLive = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const res = await backendApi.getLiveStudentTests();
         if (mounted) setLiveTests(res.liveTests);
@@ -38,14 +39,29 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       }
     };
     fetchLive();
-    const poll = setInterval(fetchLive, 20000);
-    const clock = setInterval(() => setNowMs(Date.now()), 1000);
+    // Spread polling across 60-75s and pause when hidden so hundreds of clients don't spike DB
+    const pollMs = 60000 + Math.floor(Math.random() * 15000);
+    const poll = setInterval(fetchLive, pollMs);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchLive();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       mounted = false;
       clearInterval(poll);
-      clearInterval(clock);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
+
+  const hasVisibleLiveTests = liveTests.some((t) => t.isActive);
+
+  useEffect(() => {
+    if (!hasVisibleLiveTests) return;
+    const clock = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(clock);
+  }, [hasVisibleLiveTests]);
 
   const activeLiveTests = liveTests.filter((t) => {
     const start = Date.parse(t.startsAt);
@@ -270,7 +286,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
           {/* Title & Tagline */}
           <div className="space-y-0.5">
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white leading-tight">
-              Study<span className="text-[#38BDF8]">Hub</span>
+              Code<span className="text-[#38BDF8]">Viva</span>
             </h1>
             <p className="text-[11px] sm:text-xs text-slate-300 font-medium tracking-wide">
               Learn • Practice • Grow

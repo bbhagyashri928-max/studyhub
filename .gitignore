@@ -8,6 +8,11 @@ dist
 build
 *.tsbuildinfo
 *.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+android/keystore.properties
 
 # Environment
 .env

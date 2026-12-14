@@ -141,6 +141,48 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
   );
 };
 
+const PDF_CACHE_NAME = 'codeviva-pdf-cache-v1';
+const PDF_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function fetchPdfBytesWithDeviceCache(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  const canUseCacheApi = typeof window !== 'undefined' && 'caches' in window;
+
+  if (canUseCacheApi) {
+    try {
+      const cache = await window.caches.open(PDF_CACHE_NAME);
+      const cached = await cache.match(url);
+      if (cached) {
+        const cachedAt = Number(cached.headers.get('X-CodeViva-Cached-At') || '0');
+        if (cachedAt > 0 && Date.now() - cachedAt < PDF_CACHE_TTL_MS) {
+          return await cached.arrayBuffer();
+        }
+      }
+    } catch {
+      // ignore Cache API read restrictions and proceed with network fetch
+    }
+  }
+
+  const res = await fetch(url, { signal });
+  if (!res.ok) {
+    throw new Error(`Unable to load study note (${res.status}).`);
+  }
+  const buffer = await res.arrayBuffer();
+
+  if (canUseCacheApi && buffer.byteLength > 0) {
+    try {
+      const cache = await window.caches.open(PDF_CACHE_NAME);
+      const headers = new Headers();
+      headers.set('Content-Type', 'application/pdf');
+      headers.set('X-CodeViva-Cached-At', String(Date.now()));
+      await cache.put(url, new Response(buffer.slice(0), { status: 200, headers }));
+    } catch {
+      // ignore Cache API quota/storage errors
+    }
+  }
+
+  return buffer;
+}
+
 export const PdfCanvasViewer: React.FC<PdfCanvasViewerProps> = ({ url, title }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
@@ -178,11 +220,7 @@ export const PdfCanvasViewer: React.FC<PdfCanvasViewerProps> = ({ url, title }) 
 
     const loadPdf = async () => {
       try {
-        const res = await fetch(url, { signal: abortController.signal });
-        if (!res.ok) {
-          throw new Error(`Unable to load study note (${res.status}).`);
-        }
-        const buffer = await res.arrayBuffer();
+        const buffer = await fetchPdfBytesWithDeviceCache(url, abortController.signal);
         if (cancelled) return;
 
         loadingTask = pdfjsLib.getDocument({

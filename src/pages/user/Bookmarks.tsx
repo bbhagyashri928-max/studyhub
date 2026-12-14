@@ -1,11 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { cNotes, cppNotes, NoteFileEntry } from 'virtual:notes-manifest';
 import { backendApi } from '@/services/backendApi';
 import { CourseMediaItem } from '@/types';
 import { BackButton } from '@/components/common/BackButton';
-import { PdfCanvasViewer } from '@/components/learning/PdfCanvasViewer';
 import { useBackInterceptor } from '@/context/NavigationContext';
 import { BookOpen, FileText, Eye, Maximize2, Minimize2, X, ArrowRight } from 'lucide-react';
+
+const PdfCanvasViewer = lazy(() =>
+  import('@/components/learning/PdfCanvasViewer').then((m) => ({ default: m.PdfCanvasViewer }))
+);
 
 interface BookmarksProps {
   onNavigate: (route: string) => void;
@@ -248,7 +251,15 @@ export const Bookmarks: React.FC<BookmarksProps> = ({ onNavigate, selectedCourse
                 </div>
               </div>
 
-              <PdfCanvasViewer url={activeNote.url} title={activeNote.title} />
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex flex-col items-center justify-center p-8 text-xs font-semibold text-slate-400">
+                    Loading PDF reader...
+                  </div>
+                }
+              >
+                <PdfCanvasViewer url={activeNote.url} title={activeNote.title} />
+              </Suspense>
             </div>
           </div>
         )}

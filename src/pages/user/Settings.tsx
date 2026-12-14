@@ -1,14 +1,44 @@
 import React, { useState } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
+import { backendApi } from '@/services/backendApi';
 import { BackButton } from '@/components/common/BackButton';
 import { DeveloperCredit } from '@/components/common/DeveloperCredit';
-import { Sun, Moon, Check, HelpCircle, Info, LogOut, ChevronDown } from 'lucide-react';
+import { Sun, Moon, Check, HelpCircle, Info, LogOut, ChevronDown, ShieldCheck } from 'lucide-react';
 
 export const Settings: React.FC = () => {
   const { theme, setTheme } = useTheme();
-  const { logout } = useAuth();
+  const { isAdmin, logout } = useAuth();
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
+  const [currentAdminPwd, setCurrentAdminPwd] = useState('');
+  const [newAdminPwd, setNewAdminPwd] = useState('');
+  const [confirmAdminPwd, setConfirmAdminPwd] = useState('');
+  const [pwdSaving, setPwdSaving] = useState(false);
+  const [pwdFeedback, setPwdFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleAdminPasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdFeedback(null);
+    if (newAdminPwd.trim().length < 8) {
+      setPwdFeedback({ ok: false, text: 'New password must be at least 8 characters.' });
+      return;
+    }
+    if (newAdminPwd !== confirmAdminPwd) {
+      setPwdFeedback({ ok: false, text: 'New password and confirmation do not match.' });
+      return;
+    }
+    setPwdSaving(true);
+    const res = await backendApi.adminChangePassword(currentAdminPwd, newAdminPwd);
+    setPwdSaving(false);
+    if (res.ok) {
+      setCurrentAdminPwd('');
+      setNewAdminPwd('');
+      setConfirmAdminPwd('');
+      setPwdFeedback({ ok: true, text: res.message || 'Admin password updated successfully.' });
+    } else {
+      setPwdFeedback({ ok: false, text: res.message || 'Failed to update password.' });
+    }
+  };
 
   const supportItems = [
     {
@@ -97,6 +127,69 @@ export const Settings: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Admin Security Section (Visible to Admin Only) */}
+        {isAdmin && (
+          <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-emerald-200/80 dark:border-emerald-900/50 shadow-soft space-y-4">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-teal-400" />
+              <h3 className="font-bold text-base text-navy-900 dark:text-white">Admin Password &amp; Security</h3>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Replace the default seeded admin credential with a strong private password (minimum 8 characters) before publishing to students.
+            </p>
+
+            {pwdFeedback && (
+              <div
+                className={`p-3 rounded-xl text-xs font-semibold border ${
+                  pwdFeedback.ok
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-200'
+                    : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200'
+                }`}
+              >
+                {pwdFeedback.text}
+              </div>
+            )}
+
+            <form onSubmit={handleAdminPasswordUpdate} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="password"
+                required
+                value={currentAdminPwd}
+                onChange={(e) => setCurrentAdminPwd(e.target.value)}
+                placeholder="Current password"
+                className="px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 text-navy-900 dark:text-white outline-none focus:border-teal-500"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={newAdminPwd}
+                onChange={(e) => setNewAdminPwd(e.target.value)}
+                placeholder="New strong password (8+ chars)"
+                className="px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 text-navy-900 dark:text-white outline-none focus:border-teal-500"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={confirmAdminPwd}
+                onChange={(e) => setConfirmAdminPwd(e.target.value)}
+                placeholder="Confirm new password"
+                className="px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 text-navy-900 dark:text-white outline-none focus:border-teal-500"
+              />
+              <div className="sm:col-span-3 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={pwdSaving}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-bold transition-colors"
+                >
+                  {pwdSaving ? 'Updating...' : 'Update Admin Password'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
 
         {/* Help & Support Section */}
         <div className="p-6 rounded-3xl bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 shadow-soft">

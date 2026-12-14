@@ -14,6 +14,20 @@ import {
 import { isSupabaseConfigured, supabase } from './supabaseClient';
 
 const SESSION_TOKEN_KEY = 'codeviva_cloud_session_token';
+const MEDIA_CACHE_TTL_MS = 3 * 60 * 1000;
+const mediaCache = new Map<string, { expiresAt: number; items: CourseMediaItem[] }>();
+const mediaInFlight = new Map<string, Promise<CourseMediaItem[]>>();
+let liveTestsInFlight: Promise<{
+  serverTime: string;
+  liveTests: ScheduledTest[];
+  completedHistory: TestSubmissionResult[];
+}> | null = null;
+
+function clearClientCaches(): void {
+  mediaCache.clear();
+  mediaInFlight.clear();
+  liveTestsInFlight = null;
+}
 
 function getStoredToken(): string | null {
   try {
@@ -147,6 +161,7 @@ export const backendApi = {
   },
 
   async logout(): Promise<void> {
+    clearClientCaches();
     if (this.isCloudMode()) {
       const token = getStoredToken();
       setStoredToken(null);
@@ -968,37 +983,46 @@ export const backendApi = {
     liveTests: ScheduledTest[];
     completedHistory: TestSubmissionResult[];
   }> {
-    if (this.isCloudMode()) {
-      const token = getStoredToken();
-      if (!token) {
-        return { serverTime: new Date().toISOString(), liveTests: [], completedHistory: [] };
-      }
-      const res = await callRpc<{
-        ok: boolean;
-        serverTime?: string;
-        liveTests?: ScheduledTest[];
-        completedHistory?: TestSubmissionResult[];
-      }>('rpc_student_get_live_tests', { p_token: token });
-      if (!res?.ok) {
-        return { serverTime: new Date().toISOString(), liveTests: [], completedHistory: [] };
-      }
-      return {
-        serverTime: res.serverTime || new Date().toISOString(),
-        liveTests: Array.isArray(res.liveTests) ? res.liveTests : [],
-        completedHistory: Array.isArray(res.completedHistory) ? res.completedHistory : [],
-      };
-    }
+    if (liveTestsInFlight) return liveTestsInFlight;
 
-    const res = await fetch('/api/student/tests/live', { credentials: 'include' });
-    if (!res.ok) {
-      return { serverTime: new Date().toISOString(), liveTests: [], completedHistory: [] };
-    }
-    const data = await res.json().catch(() => null);
-    return {
-      serverTime: data?.serverTime || new Date().toISOString(),
-      liveTests: Array.isArray(data?.liveTests) ? data.liveTests : [],
-      completedHistory: Array.isArray(data?.completedHistory) ? data.completedHistory : [],
+    const runFetch = async () => {
+      if (this.isCloudMode()) {
+        const token = getStoredToken();
+        if (!token) {
+          return { serverTime: new Date().toISOString(), liveTests: [], completedHistory: [] };
+        }
+        const res = await callRpc<{
+          ok: boolean;
+          serverTime?: string;
+          liveTests?: ScheduledTest[];
+          completedHistory?: TestSubmissionResult[];
+        }>('rpc_student_get_live_tests', { p_token: token });
+        if (!res?.ok) {
+          return { serverTime: new Date().toISOString(), liveTests: [], completedHistory: [] };
+        }
+        return {
+          serverTime: res.serverTime || new Date().toISOString(),
+          liveTests: Array.isArray(res.liveTests) ? res.liveTests : [],
+          completedHistory: Array.isArray(res.completedHistory) ? res.completedHistory : [],
+        };
+      }
+
+      const res = await fetch('/api/student/tests/live', { credentials: 'include' });
+      if (!res.ok) {
+        return { serverTime: new Date().toISOString(), liveTests: [], completedHistory: [] };
+      }
+      const data = await res.json().catch(() => null);
+      return {
+        serverTime: data?.serverTime || new Date().toISOString(),
+        liveTests: Array.isArray(data?.liveTests) ? data.liveTests : [],
+        completedHistory: Array.isArray(data?.completedHistory) ? data.completedHistory : [],
+      };
     };
+
+    liveTestsInFlight = runFetch().finally(() => {
+      liveTestsInFlight = null;
+    });
+    return liveTestsInFlight;
   },
 
   async submitStudentTest(
@@ -1042,17 +1066,40 @@ export const backendApi = {
     mediaType?: CourseMediaType,
     courseId?: CourseId
   ): Promise<CourseMediaItem[]> {
-    if (this.isCloudMode()) {
-      const token = getStoredToken();
-      if (!token) return [];
-      const res = await callRpc<{ ok: boolean; items?: CourseMediaItem[] }>('rpc_list_course_media', {
-        p_token: token,
-        p_media_type: mediaType ?? null,
-        p_course_id: courseId ?? null,
-      });
-      return res?.ok && Array.isArray(res.items) ? res.items : [];
+    if (!this.isCloudMode()) return [];
+    const token = getStoredToken();
+    if (!token) return [];
+
+    const cacheKey = `${mediaType || 'all'}:${courseId || 'all'}`;
+    const cached = mediaCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.items;
     }
-    return [];
+
+    const existingPromise = mediaInFlight.get(cacheKey);
+    if (existingPromise) return existingPromise;
+
+    const reqPromise = callRpc<{ ok: boolean; items?: CourseMediaItem[] }>('rpc_list_course_media', {
+      p_token: token,
+      p_media_type: mediaType ?? null,
+      p_course_id: courseId ?? null,
+    })
+      .then((res) => {
+        const items = res?.ok && Array.isArray(res.items) ? res.items : [];
+        if (res?.ok) {
+          mediaCache.set(cacheKey, {
+            expiresAt: Date.now() + MEDIA_CACHE_TTL_MS,
+            items,
+          });
+        }
+        return items;
+      })
+      .finally(() => {
+        mediaInFlight.delete(cacheKey);
+      });
+
+    mediaInFlight.set(cacheKey, reqPromise);
+    return reqPromise;
   },
 
   async adminListCourseMedia(): Promise<{ ok: boolean; items: CourseMediaItem[]; message?: string }> {
@@ -1094,6 +1141,7 @@ export const backendApi = {
       if (!res?.ok || !res.item) {
         return { ok: false, message: res?.message || 'Unable to save media item.' };
       }
+      mediaCache.clear();
       return { ok: true, item: res.item, message: res.message };
     }
     return { ok: false, message: 'Cloud database mode (Supabase) is required for Media Storage.' };
@@ -1107,9 +1155,11 @@ export const backendApi = {
         'rpc_admin_delete_course_media',
         { p_token: token, p_media_id: mediaId }
       );
-      return res?.ok
-        ? { ok: true, message: res.message }
-        : { ok: false, message: res?.message || 'Unable to delete media item.' };
+      if (res?.ok) {
+        mediaCache.clear();
+        return { ok: true, message: res.message };
+      }
+      return { ok: false, message: res?.message || 'Unable to delete media item.' };
     }
     return { ok: false, message: 'Cloud database mode (Supabase) is required.' };
   },
@@ -1126,7 +1176,7 @@ export const backendApi = {
     const { error } = await supabase.storage
       .from('codeviva-media')
       .upload(objectPath, file, {
-        cacheControl: '3600',
+        cacheControl: '604800',
         upsert: false,
         contentType: file.type || undefined,
       });
@@ -1140,5 +1190,27 @@ export const backendApi = {
 
     const { data } = supabase.storage.from('codeviva-media').getPublicUrl(objectPath);
     return { ok: true, publicUrl: data.publicUrl };
+  },
+
+  async adminChangePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ ok: boolean; message?: string }> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return { ok: false, message: 'Administrator session expired.' };
+      const res = await callRpc<{ ok: boolean; message?: string }>(
+        'rpc_admin_change_password',
+        {
+          p_token: token,
+          p_current_password: currentPassword,
+          p_new_password: newPassword,
+        }
+      );
+      return res?.ok
+        ? { ok: true, message: res.message }
+        : { ok: false, message: res?.message || 'Unable to update admin password.' };
+    }
+    return { ok: false, message: 'Password change is supported in Supabase cloud mode.' };
   },
 };

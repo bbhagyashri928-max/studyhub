@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigation, useBackInterceptor } from '@/context/NavigationContext';
 import { db } from '@/services/db';
@@ -11,32 +11,40 @@ import { TopicReader } from '@/components/learning/TopicReader';
 import { NotFoundView } from '@/components/common/NotFoundView';
 import { ExitConfirmDialog } from '@/components/common/ExitConfirmDialog';
 
-// Pages
+// Pages (core student landing loaded eagerly; secondary/admin routes code-split)
 import { Login } from '@/pages/auth/Login';
 import { Dashboard } from '@/pages/user/Dashboard';
 import { CourseView } from '@/pages/user/CourseView';
-import { PracticalLab } from '@/pages/user/PracticalLab';
 import { Bookmarks } from '@/pages/user/Bookmarks';
-import { Progress } from '@/pages/user/Progress';
 import { Profile } from '@/pages/user/Profile';
 import { Settings } from '@/pages/user/Settings';
-import { Leaderboard } from '@/pages/user/Leaderboard';
-import { StudentTests } from '@/pages/user/StudentTests';
-import { CGameView } from '@/pages/user/CGameView';
-import { CppGameView } from '@/pages/user/CppGameView';
-import { FccStepWorkspace } from '@/components/fcc-learn/FccStepWorkspace';
 
-// Admin Pages
-import { AdminOverview } from '@/pages/admin/AdminOverview';
-import { StudentsManagement } from '@/pages/admin/StudentsManagement';
-import { CourseManagement } from '@/pages/admin/CourseManagement';
-import { PracticalManagement } from '@/pages/admin/PracticalManagement';
-import { QuizManagement } from '@/pages/admin/QuizManagement';
-import { TestManagement } from '@/pages/admin/TestManagement';
-import { AnnouncementsManagement } from '@/pages/admin/AnnouncementsManagement';
-import { AnalyticsReports } from '@/pages/admin/AnalyticsReports';
-import { StageManagement } from '@/pages/admin/StageManagement';
-import { MediaManagement } from '@/pages/admin/MediaManagement';
+const PracticalLab = lazy(() => import('@/pages/user/PracticalLab').then((m) => ({ default: m.PracticalLab })));
+const Progress = lazy(() => import('@/pages/user/Progress').then((m) => ({ default: m.Progress })));
+const Leaderboard = lazy(() => import('@/pages/user/Leaderboard').then((m) => ({ default: m.Leaderboard })));
+const StudentTests = lazy(() => import('@/pages/user/StudentTests').then((m) => ({ default: m.StudentTests })));
+const CGameView = lazy(() => import('@/pages/user/CGameView').then((m) => ({ default: m.CGameView })));
+const CppGameView = lazy(() => import('@/pages/user/CppGameView').then((m) => ({ default: m.CppGameView })));
+const FccStepWorkspace = lazy(() => import('@/components/fcc-learn/FccStepWorkspace').then((m) => ({ default: m.FccStepWorkspace })));
+
+// Admin Pages (loaded on demand only for verified admin sessions)
+const AdminOverview = lazy(() => import('@/pages/admin/AdminOverview').then((m) => ({ default: m.AdminOverview })));
+const StudentsManagement = lazy(() => import('@/pages/admin/StudentsManagement').then((m) => ({ default: m.StudentsManagement })));
+const CourseManagement = lazy(() => import('@/pages/admin/CourseManagement').then((m) => ({ default: m.CourseManagement })));
+const PracticalManagement = lazy(() => import('@/pages/admin/PracticalManagement').then((m) => ({ default: m.PracticalManagement })));
+const QuizManagement = lazy(() => import('@/pages/admin/QuizManagement').then((m) => ({ default: m.QuizManagement })));
+const TestManagement = lazy(() => import('@/pages/admin/TestManagement').then((m) => ({ default: m.TestManagement })));
+const AnnouncementsManagement = lazy(() => import('@/pages/admin/AnnouncementsManagement').then((m) => ({ default: m.AnnouncementsManagement })));
+const AnalyticsReports = lazy(() => import('@/pages/admin/AnalyticsReports').then((m) => ({ default: m.AnalyticsReports })));
+const StageManagement = lazy(() => import('@/pages/admin/StageManagement').then((m) => ({ default: m.StageManagement })));
+const MediaManagement = lazy(() => import('@/pages/admin/MediaManagement').then((m) => ({ default: m.MediaManagement })));
+
+const RouteLoadingFallback = (
+  <div className="min-h-[50vh] flex flex-col items-center justify-center p-6">
+    <div className="w-6 h-6 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin mb-2" />
+    <p className="text-xs font-semibold text-slate-400">Loading module...</p>
+  </div>
+);
 
 export const AppContent: React.FC = () => {
   const { isAuthenticated, isAdmin, isLoading } = useAuth();
@@ -110,11 +118,13 @@ export const AppContent: React.FC = () => {
     // Full-screen distraction-free step learning mode (freeCodeCamp style)
     if (currentRoute === 'step-learn') {
       return (
-        <FccStepWorkspace
-          initialProjectId={location.stepProjectId}
-          initialStepNumber={location.stepNumber}
-          onNavigateBack={() => goBack()}
-        />
+        <Suspense fallback={RouteLoadingFallback}>
+          <FccStepWorkspace
+            initialProjectId={location.stepProjectId}
+            initialStepNumber={location.stepNumber}
+            onNavigateBack={() => goBack()}
+          />
+        </Suspense>
       );
     }
 
@@ -254,7 +264,9 @@ export const AppContent: React.FC = () => {
 
         {/* Scrollable Page Body with generous bottom margin to clear the bottom dock */}
         <main className="flex-1 w-full max-w-full overflow-x-hidden pb-[calc(7rem+env(safe-area-inset-bottom,0px))] sm:pb-32">
-          {renderCurrentView()}
+          <Suspense fallback={RouteLoadingFallback}>
+            {renderCurrentView()}
+          </Suspense>
         </main>
 
         {/* Attractive Single-Row 5-Option Horizontal Bottom Navigation Dock */}

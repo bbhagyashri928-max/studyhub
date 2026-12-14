@@ -56,13 +56,28 @@ export const StudentTests: React.FC = () => {
 
   useEffect(() => {
     loadTests();
-    const poll = setInterval(loadTests, 20000);
-    const clock = setInterval(() => setNowMs(Date.now()), 1000);
+    const pollMs = 60000 + Math.floor(Math.random() * 15000);
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'hidden' || activeTest) return;
+      loadTests();
+    }, pollMs);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && !activeTest) {
+        loadTests();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       clearInterval(poll);
-      clearInterval(clock);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [loadTests]);
+  }, [loadTests, activeTest]);
+
+  useEffect(() => {
+    if (liveTests.length === 0 || activeTest) return;
+    const clock = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(clock);
+  }, [liveTests.length, activeTest]);
 
   const handleSubmitAttempt = useCallback(
     async (test: ScheduledTest, answerMap: Record<string, number>) => {

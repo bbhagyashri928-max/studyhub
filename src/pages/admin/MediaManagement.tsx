@@ -309,7 +309,7 @@ export const MediaManagement: React.FC = () => {
               </p>
               <p className="font-bold text-navy-900 dark:text-white pt-1">Step 2: Upload Media</p>
               <ul className="list-disc pl-4 space-y-1">
-                <li><strong>Videos (MP4):</strong> Upload to <strong>Cloudflare R2</strong> (10 GB free, $0 egress) or Supabase Storage <code className="font-mono text-[11px]">codeviva-media</code>, then paste the public URL here.</li>
+                <li><strong>Videos (MP4, $0 No Card):</strong> Upload <strong>Unit 1</strong> to <strong>Cloudinary</strong> (25 GB/mo free) and <strong>Units 2–5</strong> to <strong>ImageKit</strong> (20 GB/mo free) — or all 5 to <strong>Cloudflare R2</strong> — then paste the public URLs here using <em>External CDN (Cloudinary / ImageKit)</em>.</li>
                 <li><strong>Notes (PDF):</strong> Upload to Supabase Storage <code className="font-mono text-[11px]">codeviva-media</code> or R2. Matching titles/filenames automatically upgrade bundled notes to cloud delivery.</li>
               </ul>
             </div>
@@ -587,9 +587,9 @@ export const MediaManagement: React.FC = () => {
                     onChange={(e) => setStorageProvider(e.target.value as CourseMediaStorageProvider)}
                     className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 text-navy-900 dark:text-white"
                   >
+                    <option value="external">External CDN (Cloudinary / ImageKit)</option>
                     <option value="r2">Cloudflare R2</option>
                     <option value="supabase">Supabase Storage</option>
-                    <option value="external">External CDN URL</option>
                   </select>
                 </div>
 
