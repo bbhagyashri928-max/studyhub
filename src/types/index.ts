@@ -501,4 +501,23 @@ export interface TestAdminSubmissionRow {
   submittedAt: string;
 }
 
+export type CourseMediaType = 'note' | 'video';
+export type CourseMediaStorageProvider = 'supabase' | 'r2' | 'external';
+
+export interface CourseMediaItem {
+  id: string;
+  mediaType: CourseMediaType;
+  courseId: CourseId;
+  unitId: string;
+  title: string;
+  fileName: string;
+  fileSizeBytes: number;
+  storageProvider: CourseMediaStorageProvider;
+  mediaUrl: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 

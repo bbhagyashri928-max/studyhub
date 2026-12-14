@@ -19,7 +19,7 @@ export const Settings: React.FC = () => {
     {
       question: 'Courses, Units & Practical Lab',
       answer:
-        'Explore C and C++ syllabus units, interactive game stages, downloadable PDF notes, and live coding practicals from the sidebar or dashboard.',
+        'Explore C and C++ syllabus units, interactive game stages, PDF study notes, and live coding practicals from the sidebar or dashboard.',
     },
     {
       question: 'Theme & Display Preferences',

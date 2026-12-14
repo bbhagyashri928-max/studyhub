@@ -36,6 +36,7 @@ import { TestManagement } from '@/pages/admin/TestManagement';
 import { AnnouncementsManagement } from '@/pages/admin/AnnouncementsManagement';
 import { AnalyticsReports } from '@/pages/admin/AnalyticsReports';
 import { StageManagement } from '@/pages/admin/StageManagement';
+import { MediaManagement } from '@/pages/admin/MediaManagement';
 
 export const AppContent: React.FC = () => {
   const { isAuthenticated, isAdmin, isLoading } = useAuth();
@@ -157,6 +158,8 @@ export const AppContent: React.FC = () => {
           return <QuizManagement />;
         case 'admin-tests':
           return <TestManagement />;
+        case 'admin-media':
+          return <MediaManagement />;
         case 'admin-announcements':
           return <AnnouncementsManagement />;
         case 'admin-analytics':

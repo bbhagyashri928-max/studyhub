@@ -93,6 +93,67 @@ function localNotesPlugin(): Plugin {
   };
 }
 
+function streamVideoFile(req: any, res: any, filePath: string, next: any) {
+  if (!fs.existsSync(filePath)) return next();
+  const stat = fs.statSync(filePath);
+  if (!stat.isFile()) return next();
+
+  const totalSize = stat.size;
+  const range = req.headers?.range;
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Content-Type', 'video/mp4');
+
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(String(range));
+    if (match) {
+      const start = match[1] ? Number(match[1]) : 0;
+      const end = match[2] ? Math.min(Number(match[2]), totalSize - 1) : totalSize - 1;
+      if (start <= end && start < totalSize) {
+        res.statusCode = 206;
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+        res.setHeader('Content-Length', end - start + 1);
+        fs.createReadStream(filePath, { start, end }).pipe(res);
+        return;
+      }
+    }
+  }
+
+  res.setHeader('Content-Length', totalSize);
+  fs.createReadStream(filePath).pipe(res);
+}
+
+function localVideosPlugin(): Plugin {
+  const videosRoot = path.resolve(__dirname, 'videos');
+
+  const mountVideoMiddleware = (middlewares: any) => {
+    middlewares.use('/videos', (req: any, res: any, next: any) => {
+      const rawUrl = req.url?.split('?')[0] || '';
+      const relativePath = decodeURIComponent(rawUrl.replace(/^\/+/, ''));
+      const filePath = path.resolve(videosRoot, relativePath);
+      if (!filePath.startsWith(videosRoot + path.sep)) {
+        return next();
+      }
+      streamVideoFile(req, res, filePath, next);
+    });
+  };
+
+  return {
+    name: 'local-videos-plugin',
+    configureServer(server) {
+      mountVideoMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      mountVideoMiddleware(server.middlewares);
+    },
+    closeBundle() {
+      const distVideosDir = path.resolve(__dirname, 'dist', 'videos');
+      if (fs.existsSync(videosRoot) && fs.existsSync(path.resolve(__dirname, 'dist'))) {
+        fs.cpSync(videosRoot, distVideosDir, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
 function backendApiPlugin(): Plugin {
   let apiHandlerPromise: Promise<(req: any, res: any) => Promise<boolean>> | null = null;
   const getHandler = () => {
@@ -133,7 +194,7 @@ function backendApiPlugin(): Plugin {
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), localNotesPlugin(), backendApiPlugin()],
+  plugins: [react(), localNotesPlugin(), localVideosPlugin(), backendApiPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -143,7 +204,7 @@ export default defineConfig({
     port: 3000,
     host: true,
     watch: {
-      ignored: ['**/notes/**', '**/data/**', '**/*.apk'],
+      ignored: ['**/notes/**', '**/videos/**', '**/data/**', '**/*.apk'],
     },
   },
 });

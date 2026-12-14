@@ -1,5 +1,8 @@
 import {
   CourseId,
+  CourseMediaItem,
+  CourseMediaStorageProvider,
+  CourseMediaType,
   QuizAttempt,
   ScheduledTest,
   ScheduledTestQuestion,
@@ -1033,5 +1036,109 @@ export const backendApi = {
       return { ok: false, message: data.message || 'Unable to submit test.' };
     }
     return { ok: true, submission: data.submission as TestSubmissionResult };
+  },
+
+  async listCourseMedia(
+    mediaType?: CourseMediaType,
+    courseId?: CourseId
+  ): Promise<CourseMediaItem[]> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return [];
+      const res = await callRpc<{ ok: boolean; items?: CourseMediaItem[] }>('rpc_list_course_media', {
+        p_token: token,
+        p_media_type: mediaType ?? null,
+        p_course_id: courseId ?? null,
+      });
+      return res?.ok && Array.isArray(res.items) ? res.items : [];
+    }
+    return [];
+  },
+
+  async adminListCourseMedia(): Promise<{ ok: boolean; items: CourseMediaItem[]; message?: string }> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return { ok: false, items: [], message: 'Administrator session expired.' };
+      const res = await callRpc<{ ok: boolean; items?: CourseMediaItem[]; message?: string }>(
+        'rpc_admin_list_course_media',
+        { p_token: token }
+      );
+      if (!res?.ok) {
+        return { ok: false, items: [], message: res?.message || 'Run supabase/patch_media_storage.sql in Supabase first.' };
+      }
+      return { ok: true, items: Array.isArray(res.items) ? res.items : [] };
+    }
+    return { ok: false, items: [], message: 'Cloud database mode (Supabase) is required for Media Storage.' };
+  },
+
+  async adminSaveCourseMedia(payload: {
+    id?: string;
+    mediaType: CourseMediaType;
+    courseId: CourseId;
+    unitId: string;
+    title: string;
+    fileName: string;
+    fileSizeBytes: number;
+    storageProvider: CourseMediaStorageProvider;
+    mediaUrl: string;
+    sortOrder: number;
+    isActive: boolean;
+  }): Promise<{ ok: boolean; item?: CourseMediaItem; message?: string }> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return { ok: false, message: 'Administrator session expired.' };
+      const res = await callRpc<{ ok: boolean; item?: CourseMediaItem; message?: string }>(
+        'rpc_admin_upsert_course_media',
+        { p_token: token, p_item: payload }
+      );
+      if (!res?.ok || !res.item) {
+        return { ok: false, message: res?.message || 'Unable to save media item.' };
+      }
+      return { ok: true, item: res.item, message: res.message };
+    }
+    return { ok: false, message: 'Cloud database mode (Supabase) is required for Media Storage.' };
+  },
+
+  async adminDeleteCourseMedia(mediaId: string): Promise<{ ok: boolean; message?: string }> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return { ok: false, message: 'Administrator session expired.' };
+      const res = await callRpc<{ ok: boolean; message?: string }>(
+        'rpc_admin_delete_course_media',
+        { p_token: token, p_media_id: mediaId }
+      );
+      return res?.ok
+        ? { ok: true, message: res.message }
+        : { ok: false, message: res?.message || 'Unable to delete media item.' };
+    }
+    return { ok: false, message: 'Cloud database mode (Supabase) is required.' };
+  },
+
+  async uploadMediaToSupabaseBucket(
+    file: File,
+    folderPrefix: string
+  ): Promise<{ ok: boolean; publicUrl?: string; message?: string }> {
+    if (!supabase || !this.isCloudMode()) {
+      return { ok: false, message: 'Supabase client is not configured.' };
+    }
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const objectPath = `${folderPrefix}/${Date.now()}_${safeName}`;
+    const { error } = await supabase.storage
+      .from('codeviva-media')
+      .upload(objectPath, file, {
+        cacheControl: '3600',
+        upsert: false,
+        contentType: file.type || undefined,
+      });
+
+    if (error) {
+      return {
+        ok: false,
+        message: `${error.message} — Upload the file to Cloudflare R2 or Supabase Storage ("codeviva-media" bucket) and paste its public URL below.`,
+      };
+    }
+
+    const { data } = supabase.storage.from('codeviva-media').getPublicUrl(objectPath);
+    return { ok: true, publicUrl: data.publicUrl };
   },
 };

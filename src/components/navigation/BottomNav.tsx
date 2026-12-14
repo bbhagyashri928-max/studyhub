@@ -1,6 +1,6 @@
 import React from 'react';
 import { 
-  Trophy, BookOpen, Home, BarChart3, User
+  Award, BookOpen, Home, BarChart3, User
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigation } from '@/context/NavigationContext';
@@ -44,7 +44,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentRoute, onNavigate }
     {
       id: 'leaderboard',
       label: 'Leaderboard',
-      icon: Trophy,
+      icon: Award,
       isActive: isLeaderboardActive,
       onClick: handleLeaderboard,
       activeColor: 'text-amber-500 dark:text-amber-400',

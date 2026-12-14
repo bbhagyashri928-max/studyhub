@@ -8,6 +8,7 @@ import { TopicStageAccordion } from '@/components/stages/TopicStageAccordion';
 import { StageModalReader } from '@/components/stages/StageModalReader';
 import { BackButton } from '@/components/common/BackButton';
 import { NotFoundView } from '@/components/common/NotFoundView';
+import { UnitVideoPlayer, getUnitVideoUrl, hasUnitVideo } from '@/components/learning/UnitVideoPlayer';
 import { backendApi } from '@/services/backendApi';
 import { 
   BookOpen, Terminal, CheckCircle2, Circle, Clock, Award, 
@@ -40,6 +41,28 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
   const selectedUnitId: string =
     location.unitId || initialUnitId || (courseId === 'c' ? 'c-unit-1' : 'cpp-unit-1');
   const [, setRefreshKey] = useState(0);
+  const [introVideoUnitId, setIntroVideoUnitId] = useState<string | null>(null);
+  const [cloudUnitVideos, setCloudUnitVideos] = useState<Record<string, string>>({});
+
+  React.useEffect(() => {
+    let active = true;
+    backendApi
+      .listCourseMedia('video', courseId)
+      .then((items) => {
+        if (!active || items.length === 0) return;
+        const map: Record<string, string> = {};
+        for (const item of items) {
+          if (item.unitId && item.mediaUrl && item.isActive) {
+            map[item.unitId] = item.mediaUrl;
+          }
+        }
+        setCloudUnitVideos(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [courseId]);
 
   React.useEffect(() => {
     backendApi
@@ -89,18 +112,26 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
   // Find currently selected unit
   const selectedUnit = units.find(u => u.id === selectedUnitId) || units[0];
 
-  const handleSelectUnit = (unitId: string, openInNewBrowserTab: boolean = false) => {
-    if (openInNewBrowserTab) {
-      const url = `${window.location.origin}/?page=${courseId === 'cpp' ? 'course-cpp' : 'course-c'}&tab=unit-detail&unit=${unitId}`;
-      window.open(url, '_blank');
-      return;
-    }
+  const openUnitDetailImmediately = (unitId: string) => {
     navigate({
       page: courseId === 'cpp' ? 'course-cpp' : 'course-c',
       courseId,
       courseTab: 'unit-detail',
       unitId,
     });
+  };
+
+  const handleSelectUnit = (unitId: string, openInNewBrowserTab: boolean = false) => {
+    if (openInNewBrowserTab) {
+      const url = `${window.location.origin}/?page=${courseId === 'cpp' ? 'course-cpp' : 'course-c'}&tab=unit-detail&unit=${unitId}`;
+      window.open(url, '_blank');
+      return;
+    }
+    if (hasUnitVideo(unitId, cloudUnitVideos)) {
+      setIntroVideoUnitId(unitId);
+      return;
+    }
+    openUnitDetailImmediately(unitId);
   };
 
   const handleOpenUnitInNewTab = (unitId: string) => {
@@ -122,6 +153,20 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
   const isSelectedUnitCompleted = selectedUnit 
     ? progress.completedUnitIds.includes(selectedUnit.id) 
     : false;
+
+  if (introVideoUnitId) {
+    return (
+      <UnitVideoPlayer
+        unitId={introVideoUnitId}
+        videoUrl={getUnitVideoUrl(introVideoUnitId, cloudUnitVideos)}
+        onComplete={() => {
+          const targetId = introVideoUnitId;
+          setIntroVideoUnitId(null);
+          openUnitDetailImmediately(targetId);
+        }}
+      />
+    );
+  }
 
   // =========================================================================
   // DEDICATED FULL PAGE FOR THE SELECTED UNIT (Second Page)

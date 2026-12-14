@@ -3,10 +3,10 @@ import { useAuth } from '@/context/AuthContext';
 import { useProgress } from '@/context/ProgressContext';
 import { useNavigation } from '@/context/NavigationContext';
 import { BackButton } from '@/components/common/BackButton';
-import { User, Mail, Hash, Layers, BookOpen, Flame, Award, Save, Check } from 'lucide-react';
+import { User, Mail, Hash, Layers, BookOpen, Flame, Award, Save, Check, LogOut } from 'lucide-react';
 
 export const Profile: React.FC = () => {
-  const { currentUser, updateProfile } = useAuth();
+  const { currentUser, updateProfile, logout } = useAuth();
   const { cProgress, cppProgress } = useProgress();
   const { getPageState, setPageState } = useNavigation();
 
@@ -59,7 +59,7 @@ export const Profile: React.FC = () => {
   const totalCertifiedUnits = cProgress.completedUnitIds.length + cppProgress.completedUnitIds.length;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-in fade-in duration-200">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:py-8 space-y-6 sm:space-y-8 animate-in fade-in duration-200">
       
       {/* Top Back Navigation Bar */}
       <div className="flex items-center justify-between">
@@ -237,6 +237,18 @@ export const Profile: React.FC = () => {
           </div>
 
         </form>
+      </div>
+
+      {/* Logout Section */}
+      <div className="pt-2">
+        <button
+          type="button"
+          onClick={() => logout()}
+          className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 font-bold text-sm shadow-2xs transition-all active:scale-[0.99]"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Logout</span>
+        </button>
       </div>
 
     </div>

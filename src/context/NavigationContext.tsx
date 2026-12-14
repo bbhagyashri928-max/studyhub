@@ -29,6 +29,7 @@ export type AppPageId =
   | 'admin-practicals'
   | 'admin-quizzes'
   | 'admin-tests'
+  | 'admin-media'
   | 'admin-announcements'
   | 'admin-analytics'
   | 'not-found';
@@ -122,6 +123,7 @@ const VALID_PAGES = new Set<AppPageId>([
   'admin-practicals',
   'admin-quizzes',
   'admin-tests',
+  'admin-media',
   'admin-announcements',
   'admin-analytics',
   'not-found',

@@ -4,7 +4,7 @@ import { useNavigation } from '@/context/NavigationContext';
 import { 
   Home, BarChart3, Bookmark, 
   User, Settings, LogOut, ChevronDown, 
-  Terminal, Gamepad2, Trophy, Users, ShieldCheck, Layers, Award, Megaphone, BookOpen, ClipboardCheck
+  Terminal, Gamepad2, Users, ShieldCheck, Layers, Award, Megaphone, BookOpen, ClipboardCheck, Cloud
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -97,6 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               { id: 'admin-overview', label: 'Admin Dashboard', icon: ShieldCheck },
               { id: 'admin-students', label: 'Student Accounts', icon: Users },
               { id: 'admin-tests', label: 'Tests (Timed Forms)', icon: ClipboardCheck },
+              { id: 'admin-media', label: 'Cloud Notes & Videos', icon: Cloud },
               { id: 'admin-courses', label: 'Courses & Units', icon: BookOpen },
               { id: 'admin-stages', label: 'Learning Stages', icon: Layers },
               { id: 'admin-practicals', label: 'Practical Labs', icon: Terminal },
@@ -342,7 +343,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <div className="flex items-center gap-3 min-w-0">
               <span className="w-5 h-5 flex items-center justify-center flex-shrink-0">
-                <Trophy className={`w-4 h-4 ${currentRoute === 'leaderboard' ? 'text-amber-400' : 'text-slate-400'}`} />
+                <Award className={`w-4 h-4 ${currentRoute === 'leaderboard' ? 'text-amber-400' : 'text-slate-400'}`} />
               </span>
               <span className="truncate">Leaderboard</span>
             </div>

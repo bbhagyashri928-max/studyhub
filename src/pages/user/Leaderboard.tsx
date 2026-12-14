@@ -6,7 +6,7 @@ import { backendApi } from '@/services/backendApi';
 import { db } from '@/services/db';
 import { BackButton } from '@/components/common/BackButton';
 import { 
-  Trophy, Medal, Crown, Flame, Zap, Award, Sparkles, Star, 
+  Medal, Crown, Flame, Zap, Award, Sparkles, Star, 
   ArrowUpRight, ShieldCheck, CheckCircle2, TrendingUp, Code2, 
   Terminal, BookOpen, ChevronRight, Users, Filter
 } from 'lucide-react';
@@ -152,7 +152,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ onNavigate }) => {
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-bold tracking-wide uppercase">
-              <Trophy className="w-3.5 h-3.5 text-amber-400" />
+              <Award className="w-3.5 h-3.5 text-amber-400" />
               CodeViva Hall of Fame
             </div>
             <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white flex items-center gap-3">

@@ -7,7 +7,7 @@ import { db } from '@/services/db';
 import { ScheduledTest } from '@/types';
 import { 
   BookOpen, ArrowRight, CheckCircle2, 
-  FileText, Zap, BarChart2, Award, 
+  FileText, Zap, BarChart2, Trophy, 
   X, Clock, ClipboardCheck
 } from 'lucide-react';
 
@@ -130,7 +130,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
             title="View Student Achievements & Badges"
           >
             <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-purple-600 text-amber-300 flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform flex-shrink-0">
-              <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
+              <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
             </div>
             <span className="text-[10px] sm:text-xs font-black tracking-tight text-center truncate w-full">
               Achievement
