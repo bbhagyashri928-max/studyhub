@@ -55,8 +55,13 @@ export const PracticalManagement: React.FC = () => {
       title: 'New Program Exercise',
       difficulty: 'Beginner',
       problemStatement: 'Enter student problem description here...',
-      sourceCode: `#include <stdio.h>\n\nint main() {\n    printf("Hello from newly added practical!\\n");\n    return 0;\n}`,
-      explanation: ['Include standard header.', 'Execute logic in main.'],
+      starterCode: courseFilter === 'cpp'
+        ? `#include <iostream>\n\nint main() {\n    // Write your C++ code here\n\n    return 0;\n}`
+        : `#include <stdio.h>\n\nint main() {\n    // Write your C code here\n\n    return 0;\n}`,
+      sourceCode: courseFilter === 'cpp'
+        ? `#include <iostream>\n\nint main() {\n    std::cout << "Hello from newly added practical!" << std::endl;\n    return 0;\n}`
+        : `#include <stdio.h>\n\nint main() {\n    printf("Hello from newly added practical!\\n");\n    return 0;\n}`,
+      explanation: ['Include the required standard header.', 'Write your logic inside main() and return 0.'],
       sampleInput: '(None)',
       expectedOutput: 'Hello from newly added practical!',
       keyConcepts: ['Standard I/O', 'Entrypoint'],
@@ -236,9 +241,42 @@ export const PracticalManagement: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-500 font-bold uppercase tracking-wider mb-1">Complete Source Code</label>
+                <label className="block text-slate-500 font-bold uppercase tracking-wider mb-1">
+                  Starter Code Shown to Students (Optional — Skeleton to Write In)
+                </label>
                 <textarea
-                  rows={8}
+                  rows={5}
+                  value={editingProgram.starterCode || ''}
+                  onChange={e => setEditingProgram({ ...editingProgram, starterCode: e.target.value })}
+                  placeholder="#include <stdio.h>&#10;&#10;int main() {&#10;    // Write your code here&#10;    return 0;&#10;}"
+                  className="w-full p-3 rounded-xl bg-navy-950 text-teal-200 font-mono text-xs outline-none border border-navy-800"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 font-bold uppercase tracking-wider mb-1">
+                  Step-by-Step Writing Guide (One step per line)
+                </label>
+                <textarea
+                  rows={4}
+                  value={editingProgram.explanation.join('\n')}
+                  onChange={e =>
+                    setEditingProgram({
+                      ...editingProgram,
+                      explanation: e.target.value.split('\n').map(s => s.trim()).filter(Boolean),
+                    })
+                  }
+                  placeholder="Step 1: Include <stdio.h>&#10;Step 2: Write printf(...) inside main()"
+                  className="w-full p-3 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 outline-none text-navy-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-500 font-bold uppercase tracking-wider mb-1">
+                  Reference Solution Code (Hidden until student clicks View Solution)
+                </label>
+                <textarea
+                  rows={7}
                   required
                   value={editingProgram.sourceCode}
                   onChange={e => setEditingProgram({ ...editingProgram, sourceCode: e.target.value })}

@@ -1,4 +1,4 @@
-﻿import { PracticalProgram } from '@/types';
+import { PracticalProgram } from '@/types';
 
 export const cPracticals: PracticalProgram[] = [
   {
@@ -7,7 +7,16 @@ export const cPracticals: PracticalProgram[] = [
     category: 'Basic Programs',
     title: 'Hello World and Console Output',
     difficulty: 'Beginner',
-    problemStatement: 'Write a C program to print "Hello, World! Welcome to CODEVIVA Academy" on the console with newline formatting.',
+    problemStatement: 'Write a C program to print "Hello, World!" and "Welcome to CODEVIVA C Programming Academy." on separate lines using printf().',
+    starterCode: `#include <stdio.h>
+
+int main() {
+    // Step 1: Print "Hello, World!" with a newline (\\n)
+    // Step 2: Print "Welcome to CODEVIVA C Programming Academy." with a newline
+    // Write your printf() statements below:
+
+    return 0;
+}`,
     sourceCode: `#include <stdio.h>
 
 int main() {
@@ -17,11 +26,10 @@ int main() {
     return 0;
 }`,
     explanation: [
-      'Include <stdio.h> for printf() standard library functions.',
-      'main() serves as the initial execution entry point returning int.',
-      'printf() sends formatted character streams to stdout.',
-      '\\n creates a line break.',
-      'return 0 signals clean termination to the operating system.'
+      'Start with #include <stdio.h> at the top so you can use printf().',
+      'Inside int main() { ... }, write printf("Hello, World!\\n"); to print the first line.',
+      'On the next line, write printf("Welcome to CODEVIVA C Programming Academy.\\n");',
+      'Keep return 0; at the end of main(), then click Run Code to verify your output!'
     ],
     sampleInput: '(None required)',
     expectedOutput: `Hello, World!\nWelcome to CODEVIVA C Programming Academy.`,

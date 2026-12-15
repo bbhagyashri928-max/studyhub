@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Stage, CourseId } from '@/types';
 import { db } from '@/services/db';
+import { backendApi } from '@/services/backendApi';
 import confetti from 'canvas-confetti';
 import { ConceptGameHub } from '@/components/games/ConceptGameHub';
 import { HandsOnCodeLab } from '@/components/games/HandsOnCodeLab';
@@ -30,6 +31,7 @@ import {
   AlertTriangle,
   FileText,
   GraduationCap,
+  Lock,
 } from 'lucide-react';
 
 interface StageModalReaderProps {
@@ -68,15 +70,31 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
 
   const [selectedQuizOption, setSelectedQuizOption] = useState<number | null>(null);
   const [isQuizSubmitted, setIsQuizSubmitted] = useState(false);
+  const [savedQuizMark, setSavedQuizMark] = useState<{ score: number; maxScore: number } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [showExamBank, setShowExamBank] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-    setSelectedQuizOption(null);
-    setIsQuizSubmitted(false);
+    const rec = db.getUnit1StageRecord(userId, stage.id);
+    const cleared = db.getStudentStageProgress(userId, courseId).completedStageIds.includes(stage.id);
+    const locked = Boolean(rec && (rec.attemptsCount >= 1 || rec.status === 'COMPLETED')) || (cleared && Boolean(stage.quiz));
+
+    if (locked && stage.quiz) {
+      const savedIdx = rec?.bossAnswers?.quiz !== undefined ? Number(rec.bossAnswers.quiz) : null;
+      setSelectedQuizOption(savedIdx !== null && !Number.isNaN(savedIdx) && savedIdx >= 0 ? savedIdx : null);
+      setIsQuizSubmitted(true);
+      setSavedQuizMark({
+        score: rec && rec.attemptsCount >= 1 ? rec.bossScore : (cleared ? 1 : 0),
+        maxScore: rec?.bossMaxScore && rec.bossMaxScore > 0 ? rec.bossMaxScore : 1,
+      });
+    } else {
+      setSelectedQuizOption(null);
+      setIsQuizSubmitted(false);
+      setSavedQuizMark(null);
+    }
     setShowExamBank(false);
-  }, [stage.id]);
+  }, [stage.id, stage.quiz, userId, courseId]);
 
   // Check completion
   const progress = db.getStudentStageProgress(userId, courseId);
@@ -523,14 +541,58 @@ export const StageModalReader: React.FC<StageModalReaderProps> = ({
             {!isQuizSubmitted ? (
               <button
                 disabled={selectedQuizOption === null}
-                onClick={() => setIsQuizSubmitted(true)}
+                onClick={async () => {
+                  if (isQuizSubmitted || !stage.quiz || selectedQuizOption === null) return;
+                  const isRight = selectedQuizOption === stage.quiz.correctIndex;
+                  const score = isRight ? 1 : 0;
+                  setIsQuizSubmitted(true);
+                  setSavedQuizMark({ score, maxScore: 1 });
+                  db.recordUnit1SectionLocally(
+                    userId,
+                    courseId,
+                    stage.unitId,
+                    stage.topicId,
+                    stage.id,
+                    'boss',
+                    score,
+                    1,
+                    isRight,
+                    stage.xpReward || 100,
+                    { quiz: selectedQuizOption }
+                  );
+                  if (isRight) {
+                    db.markStageCompleted(userId, courseId, stage.id);
+                  }
+                  backendApi
+                    .submitStageActivity({
+                      courseId,
+                      unitId: stage.unitId,
+                      topicId: stage.topicId,
+                      stageId: stage.id,
+                      activityKey: 'boss',
+                      score,
+                      maxScore: 1,
+                      passed: isRight,
+                    })
+                    .catch(() => {});
+                  onProgressUpdated();
+                }}
                 className="mt-2 px-4 py-2 rounded-xl text-xs font-bold bg-teal-500 hover:bg-teal-600 disabled:opacity-40 text-navy-950 transition-all shadow-sm"
               >
-                Verify Answer
+                Verify & Lock Answer
               </button>
             ) : (
-              <div className="text-xs pt-1 text-slate-600 dark:text-slate-300">
-                <strong>Explanation:</strong> {stage.quiz.explanation}
+              <div className="space-y-2 pt-1">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 dark:bg-navy-900 border border-slate-200 dark:border-navy-700 text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                  <Lock className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                  <span>
+                    Attempt Locked • Permanent Mark:{' '}
+                    {savedQuizMark ? `${savedQuizMark.score}/${savedQuizMark.maxScore}` : 'Recorded'}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-600 dark:text-slate-300">
+                  <strong>Explanation:</strong> {stage.quiz.explanation}
+                </div>
               </div>
             )}
           </div>

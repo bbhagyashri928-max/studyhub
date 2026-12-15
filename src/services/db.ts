@@ -557,8 +557,16 @@ export const db = {
     const progress = db.getStudentStageProgress(userId, courseId);
     if (progress.completedStageIds.includes(stage.id)) return true;
 
+    const stageRecords =
+      loadFromStorage<Record<string, StageProgressRecord[]>>(KEYS.STAGE_RECORDS, {})[userId] || [];
+    const isStageAttemptedOrCompleted = (sid: string) =>
+      progress.completedStageIds.includes(sid) ||
+      stageRecords.some(
+        (rec) => rec.stageId === sid && (rec.attemptsCount >= 1 || rec.status === 'COMPLETED')
+      );
+
     // Enforce Topic-to-Topic unlocking within a Unit:
-    // Topic N (order > 1) requires all stages of Topic N-1 in that unit to be completed
+    // Topic N (order > 1) requires all stages of Topic N-1 in that unit to be completed/attempted
     const units = db.getUnits(courseId);
     const parentUnit = units.find(u => u.id === stage.unitId);
     if (parentUnit && parentUnit.topics.length > 0) {
@@ -569,7 +577,7 @@ export const db = {
         const prevTopicStages = db.getStages(prevTopic.id).filter(s => s.published);
         if (
           prevTopicStages.length > 0 &&
-          !prevTopicStages.every(ps => progress.completedStageIds.includes(ps.id))
+          !prevTopicStages.every(ps => isStageAttemptedOrCompleted(ps.id))
         ) {
           return false;
         }
@@ -579,13 +587,13 @@ export const db = {
     // Stage 1 of an unlocked topic is unlocked
     if (stage.stageNumber === 1) return true;
 
-    // Check if the immediately preceding stage in this topic is completed
+    // Check if the immediately preceding stage in this topic is completed/attempted
     const sorted = [...allTopicStages].sort((a, b) => a.stageNumber - b.stageNumber);
     const stageIdx = sorted.findIndex(s => s.id === stage.id);
     if (stageIdx <= 0) return true;
 
     const prevStage = sorted[stageIdx - 1];
-    return progress.completedStageIds.includes(prevStage.id);
+    return isStageAttemptedOrCompleted(prevStage.id);
   },
 
   getTopicStageStats: (topicId: string, userId: string, courseId: CourseId): { total: number; completed: number; percent: number } => {
@@ -623,6 +631,24 @@ export const db = {
     return map[userId] || [];
   },
 
+  saveUnit1BossAnswers: (
+    userId: string,
+    stageId: string,
+    answers: Record<string, string | number>
+  ): void => {
+    const all = loadFromStorage<Record<string, StageProgressRecord[]>>(KEYS.STAGE_RECORDS, {});
+    const userList = all[userId] || [];
+    const idx = userList.findIndex(r => r.stageId === stageId);
+    if (idx >= 0) {
+      if (userList[idx].bossAnswers && Object.keys(userList[idx].bossAnswers || {}).length > 0) {
+        return; // Preserve first-attempt answers permanently
+      }
+      userList[idx] = { ...userList[idx], bossAnswers: answers };
+      all[userId] = userList;
+      saveToStorage(KEYS.STAGE_RECORDS, all);
+    }
+  },
+
   recordUnit1SectionLocally: (
     userId: string,
     courseId: CourseId,
@@ -633,9 +659,18 @@ export const db = {
     score: number,
     maxScore: number,
     passed: boolean,
-    xpPerStage: number = 100
+    xpPerStage: number = 100,
+    bossAnswers?: Record<string, string | number>
   ): { awardedXp: number; totalXp: number; stageRecord: StageProgressRecord } => {
     const existing = db.getUnit1StageRecord(userId, stageId);
+    if (activityKey === 'boss' && existing && (existing.attemptsCount >= 1 || existing.status === 'COMPLETED')) {
+      return {
+        awardedXp: 0,
+        totalXp: db.getUnit1TotalXp(userId),
+        stageRecord: existing,
+      };
+    }
+
     const completedSections: StageActivityKey[] = existing ? [...existing.completedSections] : [];
     let awardedXp = 0;
     const sectionXp = Math.max(5, Math.floor(xpPerStage / 5));
@@ -661,10 +696,14 @@ export const db = {
       stageId,
       status: nextStatus,
       completedSections,
-      bossScore: Math.max(existing?.bossScore || 0, score),
-      bossMaxScore: Math.max(existing?.bossMaxScore || 0, maxScore),
+      bossScore: activityKey === 'boss' ? score : (existing?.bossScore || 0),
+      bossMaxScore: activityKey === 'boss' ? maxScore : (existing?.bossMaxScore || 0),
       attemptsCount: (existing?.attemptsCount || 0) + (activityKey === 'boss' ? 1 : 0),
       xpEarned: (existing?.xpEarned || 0) + awardedXp,
+      bossAnswers:
+        existing?.bossAnswers && Object.keys(existing.bossAnswers).length > 0
+          ? existing.bossAnswers
+          : bossAnswers,
       completedAt: existing?.completedAt || (nextStatus === 'COMPLETED' ? now : null),
       updatedAt: now,
     };
@@ -717,10 +756,17 @@ export const db = {
     }
   ): void => {
     const allRecs = loadFromStorage<Record<string, StageProgressRecord[]>>(KEYS.STAGE_RECORDS, {});
-    allRecs[userId] = remote.stageProgress.map((sp) => ({
-      ...sp,
-      completedSections: sp.completedSections as StageActivityKey[],
-    }));
+    const prevList = allRecs[userId] || [];
+    const prevMap = new Map(prevList.map((r) => [r.stageId, r]));
+    const otherCourseRecs = prevList.filter((r) => r.courseId !== courseId);
+    allRecs[userId] = [
+      ...otherCourseRecs,
+      ...remote.stageProgress.map((sp) => ({
+        ...sp,
+        completedSections: sp.completedSections as StageActivityKey[],
+        bossAnswers: prevMap.get(sp.stageId)?.bossAnswers,
+      })),
+    ];
     saveToStorage(KEYS.STAGE_RECORDS, allRecs);
 
     const xpMap = loadFromStorage<Record<string, number>>(KEYS.TOTAL_XP, {});

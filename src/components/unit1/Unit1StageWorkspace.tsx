@@ -25,6 +25,7 @@ import {
   BookOpen,
   AlertTriangle,
   HelpCircle,
+  Lock,
 } from 'lucide-react';
 
 const VISUAL_DEMO_STAGES = new Set([
@@ -251,6 +252,7 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
   const [checkAnswers, setCheckAnswers] = useState<Record<string, string>>({});
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
   const [checkSubmitted, setCheckSubmitted] = useState<boolean>(false);
+  const [stageQuestionLocked, setStageQuestionLocked] = useState<boolean>(false);
   const [checkResult, setCheckResult] = useState<{
     passed: boolean;
     score: number;
@@ -326,10 +328,47 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
     setActivityPassed(cleared || Boolean(stageRecord?.completedSections.includes('activity')));
     setLabPassed(cleared || Boolean(stageRecord?.completedSections.includes('practice')));
 
-    setCheckAnswers({});
+    const passThreshold = stage.passingScorePercent ?? 60;
+    const isAlreadyAttempted =
+      Boolean(stageRecord && (stageRecord.attemptsCount >= 1 || stageRecord.status === 'COMPLETED')) ||
+      (cleared && checkQuestions.length > 0);
+
+    if (isAlreadyAttempted && checkQuestions.length > 0) {
+      const savedTotal =
+        stageRecord?.bossMaxScore && stageRecord.bossMaxScore > 0
+          ? stageRecord.bossMaxScore
+          : checkQuestions.length;
+      const savedScore =
+        stageRecord && stageRecord.attemptsCount >= 1
+          ? stageRecord.bossScore
+          : cleared
+            ? savedTotal
+            : 0;
+      const savedAnswers: Record<string, string> = {};
+      if (stageRecord?.bossAnswers) {
+        Object.entries(stageRecord.bossAnswers).forEach(([k, v]) => {
+          savedAnswers[k] = String(v);
+        });
+      }
+      setCheckAnswers(savedAnswers);
+      setCheckSubmitted(true);
+      setStageQuestionLocked(true);
+      setCheckResult({
+        passed:
+          stageRecord?.status === 'COMPLETED' ||
+          cleared ||
+          (savedTotal > 0 && (savedScore / savedTotal) * 100 >= passThreshold),
+        score: savedScore,
+        total: savedTotal,
+      });
+    } else {
+      setCheckAnswers({});
+      setCheckSubmitted(false);
+      setStageQuestionLocked(false);
+      setCheckResult(null);
+    }
+
     setRevealedHints({});
-    setCheckSubmitted(false);
-    setCheckResult(null);
     setNewBadgeBanner(null);
     setTotalXp(db.getUnit1TotalXp(userId));
 
@@ -339,15 +378,39 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
         if (!remote) return;
         db.syncGamifiedStateFromServer(userId, courseId, remote);
         setTotalXp(remote.totalXp);
+        const syncedStage = remote.stageProgress.find((sp) => sp.stageId === stage.id);
+        if (
+          syncedStage &&
+          (syncedStage.attemptsCount >= 1 || syncedStage.status === 'COMPLETED') &&
+          checkQuestions.length > 0
+        ) {
+          const syncedMax =
+            syncedStage.bossMaxScore > 0 ? syncedStage.bossMaxScore : checkQuestions.length;
+          const syncedScore = syncedStage.bossScore;
+          if (syncedStage.status === 'COMPLETED') {
+            setActivityPassed(true);
+            setLabPassed(true);
+          }
+          setCheckSubmitted(true);
+          setStageQuestionLocked(true);
+          setCheckResult({
+            passed:
+              syncedStage.status === 'COMPLETED' ||
+              (syncedMax > 0 && (syncedScore / syncedMax) * 100 >= passThreshold),
+            score: syncedScore,
+            total: syncedMax,
+          });
+        }
       })
       .catch(() => {});
-  }, [stage.id, stage.content.codingLab, stage.content.codeSnippet, courseId, userId]);
+  }, [stage.id, stage.content.codingLab, stage.content.codeSnippet, stage.passingScorePercent, checkQuestions.length, courseId, userId]);
 
   const recordMilestone = async (
     activityKey: StageActivityKey,
     score: number = 1,
     maxScore: number = 1,
-    passed: boolean = true
+    passed: boolean = true,
+    bossAnswers?: Record<string, string | number>
   ) => {
     const localRes = db.recordUnit1SectionLocally(
       userId,
@@ -359,7 +422,8 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
       score,
       maxScore,
       passed,
-      stage.xpReward || 100
+      stage.xpReward || 100,
+      bossAnswers
     );
     setTotalXp(localRes.totalXp);
 
@@ -378,7 +442,10 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
       if (serverRes.ok) {
         setTotalXp(serverRes.totalXp);
         if (serverRes.stageProgress) {
-          db.upsertUnit1StageRecord(userId, serverRes.stageProgress as StageProgressRecord);
+          db.upsertUnit1StageRecord(userId, {
+            ...(serverRes.stageProgress as StageProgressRecord),
+            bossAnswers: db.getUnit1StageRecord(userId, stage.id)?.bossAnswers ?? bossAnswers,
+          });
         }
         if (serverRes.newBadges && serverRes.newBadges.length > 0) {
           const b = serverRes.newBadges[0];
@@ -450,6 +517,10 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
       return;
     }
 
+    if (stageQuestionLocked) {
+      return;
+    }
+
     let correctCount = 0;
     checkQuestions.forEach((q) => {
       if (checkAnswers[q.id] === q.correctAnswer) {
@@ -461,6 +532,7 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
     const pct = Math.round((correctCount / checkQuestions.length) * 100);
     const passed = pct >= passThreshold;
 
+    setStageQuestionLocked(true);
     setCheckSubmitted(true);
     setCheckResult({
       passed,
@@ -475,10 +547,11 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
       await recordMilestone('activity', 1, 1, true);
       await recordMilestone('practice', correctCount, checkQuestions.length, true);
       await recordMilestone('exam', 1, 1, true);
-      await recordMilestone('boss', correctCount, checkQuestions.length, true);
+      await recordMilestone('boss', correctCount, checkQuestions.length, true, checkAnswers);
       onProgressUpdated();
     } else {
-      await recordMilestone('boss', correctCount, checkQuestions.length, false);
+      await recordMilestone('boss', correctCount, checkQuestions.length, false, checkAnswers);
+      onProgressUpdated();
     }
   };
 
@@ -1025,8 +1098,9 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
                       const showRight = checkSubmitted && opt === q.correctAnswer;
                       const showWrong = checkSubmitted && isPicked && opt !== q.correctAnswer;
 
-                      let cls =
-                        'bg-slate-900 border-slate-800 text-slate-200 hover:border-teal-400/50';
+                      let cls = stageQuestionLocked
+                        ? 'bg-slate-900/70 border-slate-800 text-slate-400 cursor-not-allowed'
+                        : 'bg-slate-900 border-slate-800 text-slate-200 hover:border-teal-400/50';
                       if (showRight) {
                         cls = 'bg-emerald-500/20 border-emerald-400 text-emerald-200 font-bold';
                       } else if (showWrong) {
@@ -1039,9 +1113,10 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
                         <button
                           key={oIdx}
                           type="button"
+                          disabled={stageQuestionLocked}
                           onClick={() => {
+                            if (stageQuestionLocked) return;
                             setCheckAnswers((prev) => ({ ...prev, [q.id]: opt }));
-                            if (checkSubmitted) setCheckSubmitted(false);
                           }}
                           className={`text-left px-3.5 py-2.5 rounded-xl border text-xs transition-all flex items-center justify-between gap-2 ${cls}`}
                         >
@@ -1080,12 +1155,12 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
             {checkResult.passed ? (
               <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
             ) : (
-              <XCircle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+              <Lock className="w-4 h-4 text-amber-400 flex-shrink-0" />
             )}
             <span>
               {checkResult.passed
-                ? `Awesome! You scored ${checkResult.score}/${checkResult.total} and completed Step ${stage.stageNumber}!`
-                : `You scored ${checkResult.score}/${checkResult.total}. Check the explanations above, fix your answers, and verify again!`}
+                ? `Completed! Permanent Mark: ${checkResult.score}/${checkResult.total} (${checkResult.total > 0 ? Math.round((checkResult.score / checkResult.total) * 100) : 100}%). Stage questions are now locked.`
+                : `Attempt Locked! Permanent Mark: ${checkResult.score}/${checkResult.total} (${checkResult.total > 0 ? Math.round((checkResult.score / checkResult.total) * 100) : 0}%). Retries are disabled on stage questions.`}
             </span>
           </div>
         )}
@@ -1099,24 +1174,33 @@ export const Unit1StageWorkspace: React.FC<Unit1StageWorkspaceProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <span className="text-xs text-slate-400">
-            {isCompletedNow
-              ? 'Step completed! Move to the next step whenever you are ready.'
+            {stageQuestionLocked || isCompletedNow
+              ? 'Stage questions attempted & locked — calculated marks are permanent.'
               : nextStage
-                ? `Answer all ${checkQuestions.length} quick questions to unlock Step ${stage.stageNumber + 1}.`
-                : 'Answer all quick questions to finish this topic!'}
+                ? `Answer all ${checkQuestions.length} quick questions to submit (one attempt only, marks are permanent).`
+                : 'Answer all quick questions to submit (one attempt only, marks are permanent)!'}
           </span>
 
-          <button
-            type="button"
-            disabled={
-              checkQuestions.length > 0 &&
-              Object.keys(checkAnswers).length < checkQuestions.length
-            }
-            onClick={handleVerifyStep}
-            className="px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-navy-950 font-extrabold text-xs sm:text-sm shadow-sm disabled:opacity-40 transition-all"
-          >
-            {isCompletedNow ? 'Re-Check Answers' : 'Verify & Complete Step'}
-          </button>
+          {checkQuestions.length > 0 && stageQuestionLocked ? (
+            <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 font-bold text-xs sm:text-sm">
+              <Lock className="w-3.5 h-3.5 text-teal-400" />
+              <span>
+                Marks Permanent ({checkResult ? `${checkResult.score}/${checkResult.total}` : 'Locked'})
+              </span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={
+                checkQuestions.length > 0 &&
+                Object.keys(checkAnswers).length < checkQuestions.length
+              }
+              onClick={handleVerifyStep}
+              className="px-5 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-navy-950 font-extrabold text-xs sm:text-sm shadow-sm disabled:opacity-40 transition-all"
+            >
+              {isCompletedNow ? 'Completed' : 'Verify & Lock Answers'}
+            </button>
+          )}
         </div>
       </section>
 

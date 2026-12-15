@@ -5,7 +5,7 @@ import { db } from '@/services/db';
 import { BackButton } from '@/components/common/BackButton';
 import { 
   Award, CheckCircle2, Flame, Target, BookOpen, Terminal, 
-  TrendingUp, Calendar, ShieldCheck 
+  TrendingUp, Calendar, ShieldCheck, Clock 
 } from 'lucide-react';
 import { 
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, 
@@ -29,6 +29,8 @@ export const Progress: React.FC = () => {
 
   const cUnits = db.getUnits('c');
   const cppUnits = db.getUnits('cpp');
+  const cPracticals = db.getPracticals('c');
+  const cppPracticals = db.getPracticals('cpp');
 
   // Chart data for curriculum completion
   const courseComparisonData = [
@@ -260,6 +262,130 @@ export const Progress: React.FC = () => {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Practical Coding Lab Completion Tracker */}
+      <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 shadow-soft space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Terminal className="w-4 h-4 text-teal-500" />
+            <h3 className="font-bold text-base text-navy-900 dark:text-white">
+              Practical Coding Lab Completion Tracker
+            </h3>
+          </div>
+          <span className="text-xs font-bold text-teal-600 dark:text-teal-400">
+            {cProgress.completedPracticalIds.length + cppProgress.completedPracticalIds.length} / {cPracticals.length + cppPracticals.length} Completed
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[
+            { label: 'C Practical Lab', list: cPracticals, doneIds: cProgress.completedPracticalIds, barCls: 'bg-teal-500' },
+            { label: 'C++ Practical Lab', list: cppPracticals, doneIds: cppProgress.completedPracticalIds, barCls: 'bg-coral-500' },
+          ].map((track) => {
+            const pct = track.list.length > 0 ? Math.round((track.doneIds.length / track.list.length) * 100) : 0;
+            return (
+              <div key={track.label} className="p-4 rounded-xl bg-ivory-100/70 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span className="text-navy-900 dark:text-white">{track.label}</span>
+                  <span className="text-slate-500 dark:text-slate-300">
+                    {track.doneIds.length} / {track.list.length} ({pct}%)
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-navy-800 overflow-hidden">
+                  <div className={`h-full rounded-full ${track.barCls}`} style={{ width: `${pct}%` }} />
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1 max-h-28 overflow-y-auto">
+                  {track.list.map((pr) => {
+                    const done = track.doneIds.includes(pr.id);
+                    return (
+                      <span
+                        key={pr.id}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                          done
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700'
+                            : 'bg-white dark:bg-navy-900 text-slate-400 border-slate-200 dark:border-navy-800'
+                        }`}
+                      >
+                        {done ? '✓ ' : ''}
+                        {pr.title}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Quiz Attempts & Recorded Time History */}
+      <div className="p-6 rounded-2xl bg-white dark:bg-navy-900 border border-navy-100 dark:border-navy-800 shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-teal-500" />
+            <h3 className="font-bold text-base text-navy-900 dark:text-white">
+              Recorded Quiz Attempts &amp; Completion Time
+            </h3>
+          </div>
+          <span className="text-xs text-slate-400">{quizAttempts.length} Attempts</span>
+        </div>
+
+        {quizAttempts.length === 0 ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            No unit quizzes submitted yet. Open any unit and take its quiz to record your score and completion time.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-navy-100 dark:border-navy-800 text-slate-400 font-bold uppercase tracking-wider">
+                  <th className="pb-3">Course</th>
+                  <th className="pb-3">Quiz</th>
+                  <th className="pb-3">Score</th>
+                  <th className="pb-3">Time Taken</th>
+                  <th className="pb-3">Result</th>
+                  <th className="pb-3 text-right">Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-navy-100 dark:divide-navy-800 text-navy-900 dark:text-slate-300">
+                {[...quizAttempts]
+                  .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())
+                  .slice(0, 15)
+                  .map((attempt) => {
+                    const sec = Number(attempt.timeTakenSeconds || 0);
+                    const timeStr = sec > 0
+                      ? `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`
+                      : '—';
+                    return (
+                      <tr key={attempt.id} className="hover:bg-slate-50 dark:hover:bg-navy-800/40 transition-colors">
+                        <td className="py-3 font-bold uppercase text-teal-600">{attempt.courseId}</td>
+                        <td className="py-3 font-semibold">{attempt.unitId || attempt.quizId}</td>
+                        <td className="py-3 font-bold">
+                          {attempt.score} / {attempt.totalQuestions}
+                        </td>
+                        <td className="py-3 font-mono text-slate-600 dark:text-slate-300">{timeStr}</td>
+                        <td className="py-3">
+                          {attempt.passed ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                              Passed
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                              Attempted
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 text-right text-slate-400">
+                          {new Date(attempt.completedAt).toLocaleDateString()}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
     </div>

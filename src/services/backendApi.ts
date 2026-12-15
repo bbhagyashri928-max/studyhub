@@ -3,6 +3,7 @@ import {
   CourseMediaItem,
   CourseMediaStorageProvider,
   CourseMediaType,
+  LeaderboardEntry,
   QuizAttempt,
   ScheduledTest,
   ScheduledTestQuestion,
@@ -760,17 +761,62 @@ export const backendApi = {
     };
   },
 
-  async getLeaderboard(limit: number = 25): Promise<Array<{
-    id: string;
-    fullName: string;
-    studentId: string;
-    avatarUrl: string;
-    streakDays: number;
-    xp: number;
-    completedStages: number;
-    badgesCount: number;
-    isCurrentUser: boolean;
-  }>> {
+  async getLeaderboard(limit: number = 100): Promise<LeaderboardEntry[]> {
+    const normalize = (row: any): LeaderboardEntry => {
+      const xp = Number(row.xp || 0);
+      const completedStages = Number(row.completedStages || 0);
+      const streakDays = Number(row.streakDays || 1);
+      const testScore = Number(row.testScore || 0);
+      const testCorrect = Number(row.testCorrect || 0);
+      const quizCorrect = Number(row.quizCorrect || 0);
+      const correctAnswers = Number(
+        row.correctAnswers !== undefined ? row.correctAnswers : testCorrect + quizCorrect
+      );
+      const cStagesCompleted = Number(row.cStagesCompleted || 0);
+      const cppStagesCompleted = Number(row.cppStagesCompleted || 0);
+      const cQuizCorrect = Number(row.cQuizCorrect || 0);
+      const cppQuizCorrect = Number(row.cppQuizCorrect || 0);
+      const completedTopics = Number(row.completedTopics || 0);
+      const completedPracticals = Number(row.completedPracticals || 0);
+      const overallScore = Number(
+        row.overallScore !== undefined
+          ? row.overallScore
+          : testScore * 20 +
+              correctAnswers * 10 +
+              xp +
+              completedStages * 15 +
+              completedTopics * 10 +
+              completedPracticals * 20 +
+              streakDays * 5
+      );
+      return {
+        id: String(row.id || ''),
+        fullName: String(row.fullName || 'Student'),
+        studentId: String(row.studentId || ''),
+        division: String(row.division || ''),
+        avatarUrl: String(row.avatarUrl || ''),
+        streakDays,
+        xp,
+        completedStages,
+        cStagesCompleted,
+        cppStagesCompleted,
+        badgesCount: Number(row.badgesCount || 0),
+        testScore,
+        testCorrect,
+        testsTaken: Number(row.testsTaken || 0),
+        quizCorrect,
+        cQuizCorrect,
+        cppQuizCorrect,
+        correctAnswers,
+        completedTopics,
+        completedPracticals,
+        cScore: Number(row.cScore || 0),
+        cppScore: Number(row.cppScore || 0),
+        overallScore,
+        isCurrentUser: Boolean(row.isCurrentUser),
+      };
+    };
+
     if (this.isCloudMode()) {
       const token = getStoredToken();
       if (!token) return [];
@@ -778,13 +824,13 @@ export const backendApi = {
         p_token: token,
         p_limit: limit,
       });
-      return res?.ok && Array.isArray(res.entries) ? res.entries : [];
+      return res?.ok && Array.isArray(res.entries) ? res.entries.map(normalize) : [];
     }
 
     const res = await fetch(`/api/leaderboard?limit=${limit}`, { credentials: 'include' });
     if (!res.ok) return [];
     const data = await res.json().catch(() => null);
-    return data?.ok && Array.isArray(data.entries) ? data.entries : [];
+    return data?.ok && Array.isArray(data.entries) ? data.entries.map(normalize) : [];
   },
 
   async adminUpsertStageConfig(config: {
@@ -861,6 +907,7 @@ export const backendApi = {
       score: number;
       totalQuestions: number;
       passed: boolean;
+      timeTakenSeconds?: number;
       completedAt: string;
     }>;
   } | null> {
@@ -885,6 +932,126 @@ export const backendApi = {
       students: Array.isArray(data.students) ? data.students : [],
       recentQuizzes: Array.isArray(data.recentQuizzes) ? data.recentQuizzes : [],
     };
+  },
+
+  async adminGetStudentsProgress(): Promise<Array<{
+    id: string;
+    fullName: string;
+    email: string;
+    rollNumber: string;
+    division: string;
+    status: string;
+    streakDays: number;
+    lastActiveDate: string;
+    totalXp: number;
+    badgesCount: number;
+    cCompletedTopicIds: string[];
+    cCompletedUnitIds: string[];
+    cCompletedPracticalIds: string[];
+    cppCompletedTopicIds: string[];
+    cppCompletedUnitIds: string[];
+    cppCompletedPracticalIds: string[];
+    lastVisitedCourseId?: string | null;
+    lastVisitedUnitId?: string | null;
+    lastVisitedTopicId?: string | null;
+    unitStageSummaries: Array<{
+      courseId: CourseId;
+      unitId: string;
+      completedStages: number;
+      attemptedStages: number;
+      bossScore: number;
+      bossMaxScore: number;
+      xpEarned: number;
+    }>;
+    quizAttempts: Array<{
+      id: string;
+      quizId: string;
+      unitId: string;
+      courseId: CourseId;
+      score: number;
+      totalQuestions: number;
+      passed: boolean;
+      timeTakenSeconds: number;
+      completedAt: string;
+    }>;
+    testSubmissions: Array<{
+      id: string;
+      testId: string;
+      testTitle: string;
+      score: number;
+      maxScore: number;
+      correctCount: number;
+      totalQuestions: number;
+      timeTakenSeconds: number;
+      submittedAt: string;
+    }>;
+  }>> {
+    if (this.isCloudMode()) {
+      const token = getStoredToken();
+      if (!token) return [];
+      try {
+        const res = await callRpc<{ ok: boolean; students?: any[] }>('rpc_admin_get_students_progress', {
+          p_token: token,
+        });
+        if (res?.ok && Array.isArray(res.students)) {
+          return res.students;
+        }
+      } catch {
+        // Fallback below if rpc_admin_get_students_progress hasn't been deployed yet
+      }
+
+      const [analytics, lb] = await Promise.all([
+        this.adminGetUnit1Analytics().catch(() => null),
+        this.getLeaderboard(200).catch(() => []),
+      ]);
+      const lbMap = new Map(lb.map((e) => [e.id, e]));
+      const baseList = analytics?.students || [];
+      return baseList.map((s) => {
+        const l = lbMap.get(s.id);
+        return {
+          id: s.id,
+          fullName: s.fullName,
+          email: s.email,
+          rollNumber: s.rollNumber,
+          division: l?.division || '',
+          status: s.status,
+          streakDays: s.streakDays,
+          lastActiveDate: '',
+          totalXp: s.totalXp,
+          badgesCount: s.badgesCount,
+          cCompletedTopicIds: [],
+          cCompletedUnitIds: [],
+          cCompletedPracticalIds: [],
+          cppCompletedTopicIds: [],
+          cppCompletedUnitIds: [],
+          cppCompletedPracticalIds: [],
+          lastVisitedCourseId: null,
+          lastVisitedUnitId: null,
+          lastVisitedTopicId: null,
+          unitStageSummaries:
+            s.unit1CompletedStages > 0
+              ? [
+                  {
+                    courseId: 'c' as CourseId,
+                    unitId: 'c-unit-1',
+                    completedStages: s.unit1CompletedStages,
+                    attemptedStages: s.unit1CompletedStages,
+                    bossScore: 0,
+                    bossMaxScore: 0,
+                    xpEarned: s.totalXp,
+                  },
+                ]
+              : [],
+          quizAttempts: [],
+          testSubmissions: [],
+        };
+      });
+    }
+
+    const res = await fetch('/api/admin/students-progress', { credentials: 'include' });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => null);
+    return data?.ok && Array.isArray(data.students) ? data.students : [];
   },
 
   async adminListTests(): Promise<ScheduledTest[]> {

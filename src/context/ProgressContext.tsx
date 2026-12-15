@@ -239,11 +239,14 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     }
 
+    const timeLabel = fullAttempt.timeTakenSeconds
+      ? ` in ${Math.floor(fullAttempt.timeTakenSeconds / 60)}m ${fullAttempt.timeTakenSeconds % 60}s`
+      : '';
     db.logActivity(
       currentUser.id,
       currentUser.fullName,
       'Quiz Attempt',
-      `Scored ${fullAttempt.score}/${fullAttempt.totalQuestions} (${fullAttempt.passed ? 'PASSED' : 'RETRY'}) on ${attempt.unitId}`
+      `Scored ${fullAttempt.score}/${fullAttempt.totalQuestions} (${fullAttempt.passed ? 'PASSED' : 'RETRY'})${timeLabel} on ${attempt.unitId}`
     );
   };
 

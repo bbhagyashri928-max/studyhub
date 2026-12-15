@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Quiz } from '@/types';
 import { useProgress } from '@/context/ProgressContext';
 import { BackButton } from '@/components/common/BackButton';
-import { CheckCircle2, XCircle, Award, RotateCcw, X, ArrowRight, HelpCircle } from 'lucide-react';
+import { CheckCircle2, XCircle, Award, RotateCcw, X, ArrowRight, HelpCircle, Clock } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 interface UnitQuizModalProps {
@@ -11,10 +11,37 @@ interface UnitQuizModalProps {
   onClose: () => void;
 }
 
+function formatQuizDuration(totalSeconds: number): string {
+  const safe = Math.max(0, Math.round(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export const UnitQuizModal: React.FC<UnitQuizModalProps> = ({ quiz, isOpen, onClose }) => {
   const { submitQuizAttempt } = useProgress();
   const [selectedAnswers, setSelectedAnswers] = useState<{ [questionId: string]: number }>({});
   const [submitted, setSubmitted] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [recordedTimeSeconds, setRecordedTimeSeconds] = useState<number | null>(null);
+  const startedAtRef = useRef<number>(Date.now());
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedAnswers({});
+    setSubmitted(false);
+    setElapsedSeconds(0);
+    setRecordedTimeSeconds(null);
+    startedAtRef.current = Date.now();
+  }, [isOpen, quiz.id]);
+
+  useEffect(() => {
+    if (!isOpen || submitted) return;
+    const timer = window.setInterval(() => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isOpen, submitted]);
 
   if (!isOpen) return null;
 
@@ -39,6 +66,9 @@ export const UnitQuizModal: React.FC<UnitQuizModalProps> = ({ quiz, isOpen, onCl
   const handleSubmit = () => {
     const score = calculateScore();
     const passed = (score / quiz.questions.length) >= (quiz.passingScorePercent / 100);
+    const timeTakenSeconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+    setElapsedSeconds(timeTakenSeconds);
+    setRecordedTimeSeconds(timeTakenSeconds);
 
     submitQuizAttempt({
       quizId: quiz.id,
@@ -46,7 +76,8 @@ export const UnitQuizModal: React.FC<UnitQuizModalProps> = ({ quiz, isOpen, onCl
       courseId: quiz.courseId,
       score,
       totalQuestions: quiz.questions.length,
-      passed
+      passed,
+      timeTakenSeconds
     });
 
     setSubmitted(true);
@@ -63,6 +94,9 @@ export const UnitQuizModal: React.FC<UnitQuizModalProps> = ({ quiz, isOpen, onCl
   const handleReset = () => {
     setSelectedAnswers({});
     setSubmitted(false);
+    setElapsedSeconds(0);
+    setRecordedTimeSeconds(null);
+    startedAtRef.current = Date.now();
   };
 
   const score = calculateScore();
@@ -88,13 +122,26 @@ export const UnitQuizModal: React.FC<UnitQuizModalProps> = ({ quiz, isOpen, onCl
               <h2 className="text-base sm:text-xl font-bold text-navy-900 dark:text-white mt-0.5 truncate">{quiz.title}</h2>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Close quiz"
-            className="p-2 text-slate-400 hover:text-navy-900 dark:hover:text-white rounded-lg hover:bg-white dark:hover:bg-navy-800 transition-colors flex-shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <div
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-navy-900 border border-navy-200 dark:border-navy-700 text-xs font-mono font-bold text-navy-800 dark:text-teal-300"
+              title="Time Taken"
+            >
+              <Clock className="w-3.5 h-3.5 text-teal-500" />
+              <span>
+                {formatQuizDuration(
+                  submitted && recordedTimeSeconds !== null ? recordedTimeSeconds : elapsedSeconds
+                )}
+              </span>
+            </div>
+            <button
+              onClick={onClose}
+              aria-label="Close quiz"
+              className="p-2 text-slate-400 hover:text-navy-900 dark:hover:text-white rounded-lg hover:bg-white dark:hover:bg-navy-800 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Content Body */}
@@ -117,6 +164,7 @@ export const UnitQuizModal: React.FC<UnitQuizModalProps> = ({ quiz, isOpen, onCl
                 </h3>
                 <p className="text-sm mt-0.5 opacity-90">
                   You scored <span className="font-bold">{score} / {quiz.questions.length}</span> ({percentage}%).
+                  {' '}Time taken: <span className="font-bold font-mono">{formatQuizDuration(recordedTimeSeconds ?? elapsedSeconds)}</span>.
                   {passed
                     ? ' This unit has been officially credited toward your certification progress.'
                     : ` Required to pass: ${quiz.passingScorePercent}%. Review explanations below and retry anytime.`}

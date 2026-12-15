@@ -229,48 +229,48 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
         </div>
 
         {/* Full Page Hero Header for Unit */}
-        <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#09152B] via-[#0E1F3D] to-[#122A52] border border-[#1C3A6B] text-white p-5 sm:p-7 shadow-lg">
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#09152B] via-[#0E1F3D] to-[#122A52] border border-[#1C3A6B] text-white p-4 sm:p-5 shadow-lg">
           <div className="absolute inset-0 pointer-events-none opacity-30 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:20px_20px]" />
           
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5 min-w-0 flex-1">
-              <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center font-black text-base sm:text-lg flex-shrink-0 ${badgeStyle.bg} ${badgeStyle.text} shadow-md`}>
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center font-black text-sm sm:text-base flex-shrink-0 ${badgeStyle.bg} ${badgeStyle.text} shadow-md`}>
                 {selectedUnit.unitNumber || (currentUnitIndex + 1)}
               </div>
 
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 mb-1">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-amber-300 border border-white/15">
+                <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                  <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase tracking-wider bg-white/10 text-amber-300 border border-white/15">
                     Unit {selectedUnit.unitNumber || (currentUnitIndex + 1)} of {units.length}
                   </span>
                   {isSelectedUnitCompleted ? (
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500 text-white flex items-center gap-1 shadow-2xs">
+                    <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold bg-emerald-500 text-white flex items-center gap-1 shadow-2xs">
                       <Check className="w-3 h-3 stroke-[3]" />
                       <span>Completed</span>
                     </span>
                   ) : (
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-400/20 text-amber-200 border border-amber-400/30">
+                    <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold bg-amber-400/20 text-amber-200 border border-amber-400/30">
                       In Progress
                     </span>
                   )}
                 </div>
 
-                <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-white leading-tight">
+                <h1 className="text-base sm:text-xl lg:text-2xl font-extrabold text-white leading-snug">
                   Unit {selectedUnit.unitNumber} – {selectedUnit.title.replace(/^Unit\s*\d+[\s–—:]*/i, '')}
                 </h1>
 
-                <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-3xl leading-relaxed">
+                <p className="text-[11px] sm:text-xs text-slate-300 mt-1 max-w-3xl leading-snug">
                   {selectedUnit.description || 'Master the core concepts, syntax, and problem-solving techniques.'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-[#09152B]/80 border border-white/10 self-start md:self-center flex-shrink-0">
+            <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#09152B]/80 border border-white/10 self-start md:self-center flex-shrink-0">
               <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Unit Mastery</span>
-                <span className="text-base font-black text-amber-300 font-mono">{displayPercent}%</span>
+                <span className="text-[9px] uppercase font-bold text-slate-400 block">Unit Mastery</span>
+                <span className="text-sm sm:text-base font-black text-amber-300 font-mono">{displayPercent}%</span>
               </div>
-              <div className="w-16 bg-navy-950 h-2 rounded-full overflow-hidden border border-white/10">
+              <div className="w-14 bg-navy-950 h-2 rounded-full overflow-hidden border border-white/10">
                 <div 
                   className={`h-full rounded-full ${badgeStyle.bar}`}
                   style={{ width: `${displayPercent}%` }}
@@ -280,15 +280,15 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
           </div>
 
           {unitStages.length > 0 && (
-            <div className="relative z-10 mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-200 border border-amber-400/30 font-bold">
+            <div className="relative z-10 mt-3 pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-200 border border-amber-400/30 font-bold">
                   ⚡ {totalXpEarned} XP
                 </span>
-                <span className="px-2.5 py-1 rounded-xl bg-teal-500/20 text-teal-200 border border-teal-400/30 font-bold">
+                <span className="px-2.5 py-0.5 rounded-lg bg-teal-500/20 text-teal-200 border border-teal-400/30 font-bold">
                   🎯 {completedStagesCount}/{unitStages.length} Stages Cleared
                 </span>
-                <span className="px-2.5 py-1 rounded-xl bg-purple-500/20 text-purple-200 border border-purple-400/30 font-bold">
+                <span className="px-2.5 py-0.5 rounded-lg bg-purple-500/20 text-purple-200 border border-purple-400/30 font-bold">
                   🏅 {earnedBadges.length} Badges
                 </span>
               </div>

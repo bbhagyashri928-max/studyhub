@@ -17,7 +17,12 @@ import {
   Copy,
   Check,
   ClipboardCheck,
+  BarChart3,
 } from 'lucide-react';
+import {
+  StudentProgressDetailModal,
+  AdminStudentFullProgress,
+} from '@/components/admin/StudentProgressDetailModal';
 
 interface StudentAccountsManagerProps {
   showOverviewCards?: boolean;
@@ -110,6 +115,48 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
     message: string;
   } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [progressDetailStudent, setProgressDetailStudent] = useState<AdminStudentFullProgress | null>(null);
+  const [loadingStudentProgressId, setLoadingStudentProgressId] = useState<string | null>(null);
+
+  const openStudentProgressModal = async (student: UserProfile) => {
+    setLoadingStudentProgressId(student.id);
+    try {
+      const list = await backendApi.adminGetStudentsProgress();
+      const found = list.find((item) => item.id === student.id);
+      if (found) {
+        setProgressDetailStudent(found);
+      } else {
+        setProgressDetailStudent({
+          id: student.id,
+          fullName: student.fullName,
+          email: student.email,
+          rollNumber: student.rollNumber || student.studentId || '',
+          division: student.division || '',
+          status: student.status || 'ACTIVE',
+          streakDays: student.streakDays || 1,
+          lastActiveDate: student.lastActiveDate || '',
+          totalXp: 0,
+          badgesCount: 0,
+          cCompletedTopicIds: [],
+          cCompletedUnitIds: [],
+          cCompletedPracticalIds: [],
+          cppCompletedTopicIds: [],
+          cppCompletedUnitIds: [],
+          cppCompletedPracticalIds: [],
+          lastVisitedCourseId: null,
+          lastVisitedUnitId: null,
+          lastVisitedTopicId: null,
+          unitStageSummaries: [],
+          quizAttempts: [],
+          testSubmissions: [],
+        });
+      }
+    } catch {
+      showToast('error', 'Could not load student unit progress.');
+    } finally {
+      setLoadingStudentProgressId(null);
+    }
+  };
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setToast({ type, text });
@@ -585,6 +632,19 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
                       <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
+                          onClick={() => openStudentProgressModal(student)}
+                          disabled={loadingStudentProgressId === student.id}
+                          title="View Unit 1-5 progress & scores"
+                          className="px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/70 text-teal-700 dark:text-teal-300 font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                        >
+                          <BarChart3 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">
+                            {loadingStudentProgressId === student.id ? 'Loading...' : 'Progress'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => openEditModal(student)}
                           title="Edit student account"
                           className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-navy-800 hover:bg-emerald-50 dark:hover:bg-navy-700 text-navy-800 dark:text-slate-200 font-semibold inline-flex items-center gap-1 transition-colors"
@@ -932,6 +992,10 @@ export const StudentAccountsManager: React.FC<StudentAccountsManagerProps> = ({
           </div>
         </div>
       )}
+      <StudentProgressDetailModal
+        student={progressDetailStudent}
+        onClose={() => setProgressDetailStudent(null)}
+      />
     </div>
   );
 };

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigation } from '@/context/NavigationContext';
+import { useProgress } from '@/context/ProgressContext';
+import { db } from '@/services/db';
 import { 
   Home, BarChart3, Bookmark, 
   User, Settings, LogOut, ChevronDown, 
@@ -23,8 +25,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { currentUser, isAdmin, logout } = useAuth();
   const { location } = useNavigation();
+  const { cProgress, cppProgress } = useProgress();
   const [isCDropdownOpen, setIsCDropdownOpen] = useState(false);
   const [isCppDropdownOpen, setIsCppDropdownOpen] = useState(false);
+
+  const totalPracticalsCount = db.getPracticals('c').length + db.getPracticals('cpp').length;
+  const completedPracticalsCount =
+    cProgress.completedPracticalIds.length + cppProgress.completedPracticalIds.length;
 
   const handleItemClick = (id: string) => {
     onNavigate(id);
@@ -316,6 +323,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             )}
           </div>
+
+          {/* 4.5. Practical Coding Lab */}
+          <button
+            onClick={() => handleItemClick('practical-lab?course=c')}
+            className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all text-left ${
+              currentRoute === 'practical-lab'
+                ? 'bg-teal-500/20 text-teal-300 font-bold border border-teal-500/30'
+                : 'text-slate-300 hover:bg-[#13223B] hover:text-white'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-5 h-5 flex items-center justify-center flex-shrink-0">
+                <Terminal className={`w-4 h-4 ${currentRoute === 'practical-lab' ? 'text-teal-400' : 'text-teal-400/80'}`} />
+              </span>
+              <span className="truncate">Practical Coding Lab</span>
+            </div>
+            <span
+              className={`text-[9px] font-bold px-1.5 py-0.5 rounded border flex-shrink-0 ${
+                completedPracticalsCount > 0
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                  : 'bg-slate-800 text-slate-400 border-slate-700'
+              }`}
+              title="Completed Practicals"
+            >
+              {completedPracticalsCount}/{totalPracticalsCount}
+            </span>
+          </button>
 
           {/* 5. My Progress */}
           <button

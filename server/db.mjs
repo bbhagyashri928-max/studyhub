@@ -100,6 +100,7 @@ export function getDatabase() {
       score INTEGER NOT NULL,
       total_questions INTEGER NOT NULL,
       passed INTEGER NOT NULL,
+      time_taken_seconds INTEGER NOT NULL DEFAULT 0,
       completed_at TEXT NOT NULL,
       FOREIGN KEY (user_id) REFERENCES students(id) ON DELETE CASCADE
     );
@@ -217,10 +218,23 @@ export function getDatabase() {
 
   seedDefaultAdmin(db);
   ensureStudentDivisionColumn(db);
+  ensureQuizAttemptTimeColumn(db);
   purgeExpiredSessions(db);
 
   dbInstance = db;
   return dbInstance;
+}
+
+function ensureQuizAttemptTimeColumn(db) {
+  try {
+    const cols = db.prepare('PRAGMA table_info(quiz_attempts)').all();
+    const hasTimeCol = cols.some((col) => col.name === 'time_taken_seconds');
+    if (!hasTimeCol) {
+      db.exec('ALTER TABLE quiz_attempts ADD COLUMN time_taken_seconds INTEGER NOT NULL DEFAULT 0;');
+    }
+  } catch {
+    // ignore if table missing
+  }
 }
 
 function ensureStudentDivisionColumn(db) {
@@ -238,23 +252,37 @@ function ensureStudentDivisionColumn(db) {
 function seedDefaultAdmin(db) {
   const adminEmail = (process.env.CODEVIVA_ADMIN_EMAIL || 'admin2026@gmail.com').trim().toLowerCase();
   const adminCode = process.env.CODEVIVA_ADMIN_CODE || '2026';
+  const hasExplicitEnv = Boolean(process.env.CODEVIVA_ADMIN_EMAIL || process.env.CODEVIVA_ADMIN_CODE);
 
-  const existing = db.prepare('SELECT id FROM admin_accounts WHERE email = ?').get(adminEmail);
-  if (!existing) {
+  const byId = db.prepare('SELECT id, email FROM admin_accounts WHERE id = ?').get('admin-primary-2026');
+  if (!byId) {
+    const existingByEmail = db.prepare('SELECT id FROM admin_accounts WHERE email = ?').get(adminEmail);
+    if (!existingByEmail) {
+      const { hash, salt } = hashCredential(adminCode);
+      db.prepare(`
+        INSERT INTO admin_accounts (id, email, full_name, credential_hash, credential_salt, avatar_url, bio, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        'admin-primary-2026',
+        adminEmail,
+        'CodeViva Administrator',
+        hash,
+        salt,
+        '',
+        'System Administrator for CodeViva C & C++ Academy.',
+        new Date().toISOString()
+      );
+    }
+    return;
+  }
+
+  if (hasExplicitEnv) {
     const { hash, salt } = hashCredential(adminCode);
     db.prepare(`
-      INSERT INTO admin_accounts (id, email, full_name, credential_hash, credential_salt, avatar_url, bio, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      'admin-primary-2026',
-      adminEmail,
-      'CodeViva Administrator',
-      hash,
-      salt,
-      '',
-      'System Administrator for CodeViva C & C++ Academy.',
-      new Date().toISOString()
-    );
+      UPDATE admin_accounts
+      SET email = ?, credential_hash = ?, credential_salt = ?
+      WHERE id = ?
+    `).run(adminEmail, hash, salt, 'admin-primary-2026');
   }
 }
 

@@ -408,4 +408,75 @@ describe('CodeViva Gamified Stage & Admin Backend APIs (SQLite Mode)', () => {
     assert.equal(adminSubsRes.data.submissions[0].score, 3);
     assert.equal(adminSubsRes.data.submissions[0].division, 'Div B');
   });
+
+  it('records quiz completion time and keeps completed stage boss marks permanent on retry', async () => {
+    const quizRes = await apiCall(handler, '/api/student/quiz-attempt', {
+      method: 'POST',
+      cookie: studentCookie,
+      body: {
+        quizId: 'c-unit-1-quiz',
+        unitId: 'c-unit-1',
+        courseId: 'c',
+        score: 8,
+        totalQuestions: 10,
+        passed: true,
+        timeTakenSeconds: 74,
+      },
+    });
+    assert.equal(quizRes.status, 201);
+
+    const progRes = await apiCall(handler, '/api/student/progress', {
+      method: 'GET',
+      cookie: studentCookie,
+    });
+    assert.equal(progRes.status, 200);
+    const savedQuiz = progRes.data.quizAttempts.find((q) => q.quizId === 'c-unit-1-quiz');
+    assert.ok(savedQuiz);
+    assert.equal(savedQuiz.timeTakenSeconds, 74);
+
+    // Retry boss on already-COMPLETED stage c-u1-t1-s1 with different score -> score stays permanent
+    const beforeState = await apiCall(handler, '/api/student/gamified-state?courseId=c', {
+      method: 'GET',
+      cookie: studentCookie,
+    });
+    const beforeStage = beforeState.data.stageProgress.find((s) => s.stageId === 'c-u1-t1-s1');
+    assert.ok(beforeStage);
+    assert.equal(beforeStage.status, 'COMPLETED');
+
+    const retryBoss = await apiCall(handler, '/api/student/stage-activity', {
+      method: 'POST',
+      cookie: studentCookie,
+      body: {
+        courseId: 'c',
+        unitId: 'c-unit-1',
+        topicId: 'c-u1-t1',
+        stageId: 'c-u1-t1-s1',
+        activityKey: 'boss',
+        passed: true,
+        score: 99,
+        maxScore: 99,
+      },
+    });
+    assert.equal(retryBoss.status, 200);
+    assert.equal(retryBoss.data.awardedXp, 0);
+    assert.equal(retryBoss.data.alreadyClaimed, true);
+    assert.equal(retryBoss.data.stageProgress.bossScore, beforeStage.bossScore);
+    assert.equal(retryBoss.data.stageProgress.bossMaxScore, beforeStage.bossMaxScore);
+    assert.equal(retryBoss.data.stageProgress.attemptsCount, beforeStage.attemptsCount);
+
+    // Admin inspects full student unit-by-unit progress, quizzes, and timed tests
+    const fullProgRes = await apiCall(handler, '/api/admin/students-progress', {
+      method: 'GET',
+      cookie: adminCookie,
+    });
+    assert.equal(fullProgRes.status, 200);
+    const targetStu = fullProgRes.data.students.find((s) => s.id === createdStudentId);
+    assert.ok(targetStu);
+    assert.equal(targetStu.totalXp, 3450);
+    const u1Summary = targetStu.unitStageSummaries.find((u) => u.unitId === 'c-unit-1');
+    assert.ok(u1Summary);
+    assert.equal(u1Summary.completedStages, 30);
+    assert.ok(targetStu.quizAttempts.some((q) => q.quizId === 'c-unit-1-quiz' && q.timeTakenSeconds === 74));
+    assert.ok(targetStu.testSubmissions.some((t) => t.score === 3 && t.maxScore === 5));
+  });
 });

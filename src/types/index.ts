@@ -77,6 +77,7 @@ export interface PracticalProgram {
   title: string;
   difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
   problemStatement: string;
+  starterCode?: string;
   sourceCode: string;
   explanation: string[];
   sampleInput: string;
@@ -113,6 +114,7 @@ export interface QuizAttempt {
   score: number;
   totalQuestions: number;
   passed: boolean;
+  timeTakenSeconds?: number;
   completedAt: string;
 }
 
@@ -395,6 +397,7 @@ export interface StageProgressRecord {
   bossMaxScore: number;
   attemptsCount: number;
   xpEarned: number;
+  bossAnswers?: Record<string, string | number>;
   completedAt?: string | null;
   updatedAt: string;
 }
@@ -518,6 +521,33 @@ export interface CourseMediaItem {
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  fullName: string;
+  studentId: string;
+  division: string;
+  avatarUrl: string;
+  streakDays: number;
+  xp: number;
+  completedStages: number;
+  cStagesCompleted: number;
+  cppStagesCompleted: number;
+  badgesCount: number;
+  testScore: number;
+  testCorrect: number;
+  testsTaken: number;
+  quizCorrect: number;
+  cQuizCorrect: number;
+  cppQuizCorrect: number;
+  correctAnswers: number;
+  completedTopics: number;
+  completedPracticals: number;
+  cScore: number;
+  cppScore: number;
+  overallScore: number;
+  isCurrentUser: boolean;
 }
 
 

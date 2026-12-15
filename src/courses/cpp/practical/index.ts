@@ -1,4 +1,4 @@
-﻿import { PracticalProgram } from '@/types';
+import { PracticalProgram } from '@/types';
 
 export const cppPracticals: PracticalProgram[] = [
   {
@@ -7,7 +7,16 @@ export const cppPracticals: PracticalProgram[] = [
     category: 'Basic Programs',
     title: 'Hello World and C++ Stream Output',
     difficulty: 'Beginner',
-    problemStatement: 'Write a C++ program using <iostream> and std::cout to print academy welcome messages with std::endl.',
+    problemStatement: 'Write a C++ program using <iostream> and std::cout to print "Hello, World!" and "Welcome to CODEVIVA C++ Object-Oriented Academy." on separate lines.',
+    starterCode: `#include <iostream>
+
+int main() {
+    // Step 1: Use std::cout << "Hello, World!" << std::endl;
+    // Step 2: Print "Welcome to CODEVIVA C++ Object-Oriented Academy." with std::endl
+    // Write your C++ statements below:
+
+    return 0;
+}`,
     sourceCode: `#include <iostream>
 
 int main() {
@@ -16,11 +25,10 @@ int main() {
     return 0;
 }`,
     explanation: [
-      '<iostream> provides standard stream objects.',
-      'std::cout represents the standard output stream.',
-      '<< insertion operator streams string literals to stdout.',
-      'std::endl flushes buffer and creates a line break.',
-      'return 0 signals successful termination.'
+      'Include <iostream> at the top to unlock std::cout and std::endl.',
+      'Inside int main(), write std::cout << "Hello, World!" << std::endl;',
+      'On the next line, print "Welcome to CODEVIVA C++ Object-Oriented Academy." followed by << std::endl;',
+      'End with return 0; and click Run Code to check your output!'
     ],
     sampleInput: '(None)',
     expectedOutput: `Hello, World!\nWelcome to CODEVIVA C++ Object-Oriented Academy.`,

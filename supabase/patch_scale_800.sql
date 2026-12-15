@@ -189,8 +189,7 @@ BEGIN
   END IF;
 
   UPDATE public.admin_accounts
-  SET credential_hash = extensions.crypt(v_next, extensions.gen_salt('bf')),
-      updated_at = now()
+  SET credential_hash = extensions.crypt(v_next, extensions.gen_salt('bf'))
   WHERE id = v_admin.id;
 
   -- Invalidate other existing admin sessions after password rotation

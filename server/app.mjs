@@ -774,6 +774,7 @@ export function createApiHandler() {
             score: a.score,
             totalQuestions: a.total_questions,
             passed: Boolean(a.passed),
+            timeTakenSeconds: Number(a.time_taken_seconds || 0),
             completedAt: a.completed_at,
           })),
         });
@@ -840,10 +841,11 @@ export function createApiHandler() {
         const id = `qa-${crypto.randomUUID()}`;
         const completedAt = new Date().toISOString();
         const courseId = body.courseId === 'cpp' ? 'cpp' : 'c';
+        const timeTakenSeconds = Math.max(0, Math.round(Number(body.timeTakenSeconds || 0)));
 
         db.prepare(`
-          INSERT INTO quiz_attempts (id, user_id, quiz_id, unit_id, course_id, score, total_questions, passed, completed_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO quiz_attempts (id, user_id, quiz_id, unit_id, course_id, score, total_questions, passed, time_taken_seconds, completed_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           id,
           auth.user.id,
@@ -853,6 +855,7 @@ export function createApiHandler() {
           Number(body.score || 0),
           Number(body.totalQuestions || 0),
           body.passed ? 1 : 0,
+          timeTakenSeconds,
           completedAt
         );
 
@@ -990,10 +993,15 @@ export function createApiHandler() {
         }
 
         const now = new Date().toISOString();
+        const isBossAlreadyCompleted = activityKey === 'boss' && existing?.status === 'COMPLETED';
+        const isBossLockedAttempt =
+          activityKey === 'boss' &&
+          Boolean(existing && (existing.status === 'COMPLETED' || existing.attempts_count >= 1));
+
         let awardedXp = 0;
         let alreadyClaimed = false;
 
-        if (passed) {
+        if (passed && !isBossAlreadyCompleted) {
           if (!sections.includes(activityKey)) {
             sections.push(activityKey);
           }
@@ -1018,6 +1026,8 @@ export function createApiHandler() {
           } else {
             alreadyClaimed = true;
           }
+        } else if (isBossAlreadyCompleted) {
+          alreadyClaimed = true;
         }
 
         const nextStatus =
@@ -1027,9 +1037,22 @@ export function createApiHandler() {
               ? 'COMPLETED'
               : 'IN_PROGRESS';
 
-        const nextBossScore = Math.max(Number(existing?.boss_score || 0), score);
-        const nextBossMax = Math.max(Number(existing?.boss_max_score || 0), maxScore);
-        const nextAttempts = Number(existing?.attempts_count || 0) + (activityKey === 'boss' ? 1 : 0);
+        const nextBossScore =
+          activityKey === 'boss' && isBossLockedAttempt && existing?.status === 'COMPLETED'
+            ? Number(existing.boss_score || 0)
+            : activityKey === 'boss'
+              ? score
+              : Number(existing?.boss_score || 0);
+        const nextBossMax =
+          activityKey === 'boss' && isBossLockedAttempt && existing?.status === 'COMPLETED'
+            ? Number(existing.boss_max_score || 0)
+            : activityKey === 'boss'
+              ? maxScore
+              : Number(existing?.boss_max_score || 0);
+        const nextAttempts =
+          isBossAlreadyCompleted
+            ? Number(existing.attempts_count || 1)
+            : Number(existing?.attempts_count || 0) + (activityKey === 'boss' ? 1 : 0);
         const nextStageXp = Number(existing?.xp_earned || 0) + awardedXp;
         const completedAt = existing?.completed_at || (nextStatus === 'COMPLETED' ? now : null);
 
@@ -1063,10 +1086,10 @@ export function createApiHandler() {
           now
         );
 
-        if (activityKey === 'boss' && passed && maxScore > 0) {
+        if (activityKey === 'boss' && passed && maxScore > 0 && !isBossAlreadyCompleted) {
           db.prepare(`
-            INSERT INTO quiz_attempts (id, user_id, quiz_id, unit_id, course_id, score, total_questions, passed, completed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+            INSERT INTO quiz_attempts (id, user_id, quiz_id, unit_id, course_id, score, total_questions, passed, time_taken_seconds, completed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?)
           `).run(`qa-${crypto.randomUUID()}`, auth.user.id, `${stageId}-boss`, unitId, courseId, score, maxScore, now);
         }
 
@@ -1161,22 +1184,149 @@ export function createApiHandler() {
       if (pathname === '/api/leaderboard' && method === 'GET') {
         const auth = requireAuth(req, res, db);
         if (!auth) return true;
-        const limit = Math.max(1, Math.min(100, Number(urlObj.searchParams.get('limit') || 25)));
-        const entries = db.prepare(`
+        const limit = Math.max(1, Math.min(500, Number(urlObj.searchParams.get('limit') || 100)));
+        const studentsRows = db.prepare(`
           SELECT
             s.id,
             s.full_name AS fullName,
             s.roll_number AS studentId,
+            COALESCE(s.division, '') AS division,
             COALESCE(s.avatar_url, '') AS avatarUrl,
             COALESCE(s.streak_days, 1) AS streakDays,
-            COALESCE((SELECT SUM(x.xp_amount) FROM xp_transactions x WHERE x.user_id = s.id), 0) AS xp,
-            COALESCE((SELECT COUNT(*) FROM stage_progress sp WHERE sp.user_id = s.id AND sp.status = 'COMPLETED'), 0) AS completedStages,
-            COALESCE((SELECT COUNT(*) FROM student_badges sb WHERE sb.user_id = s.id), 0) AS badgesCount
+            s.created_at AS createdAt
           FROM students s
           WHERE s.status = 'ACTIVE'
-          ORDER BY xp DESC, completedStages DESC, streakDays DESC, s.created_at ASC
-          LIMIT ?
-        `).all(limit).map((r) => ({ ...r, isCurrentUser: r.id === auth.user.id }));
+        `).all();
+
+        const entries = studentsRows.map((s) => {
+          const xpRow = db.prepare(`
+            SELECT
+              COALESCE(SUM(xp_amount), 0) AS totalXp,
+              COALESCE(SUM(CASE WHEN course_id = 'c' THEN xp_amount ELSE 0 END), 0) AS cXp,
+              COALESCE(SUM(CASE WHEN course_id = 'cpp' THEN xp_amount ELSE 0 END), 0) AS cppXp
+            FROM xp_transactions WHERE user_id = ?
+          `).get(s.id);
+          const stageRow = db.prepare(`
+            SELECT
+              COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS completedStages,
+              COALESCE(SUM(CASE WHEN status = 'COMPLETED' AND course_id = 'c' THEN 1 ELSE 0 END), 0) AS cStagesCompleted,
+              COALESCE(SUM(CASE WHEN status = 'COMPLETED' AND course_id = 'cpp' THEN 1 ELSE 0 END), 0) AS cppStagesCompleted
+            FROM stage_progress WHERE user_id = ?
+          `).get(s.id);
+          const quizRow = db.prepare(`
+            SELECT
+              COALESCE(SUM(bestScore), 0) AS quizCorrect,
+              COALESCE(SUM(CASE WHEN course_id = 'c' THEN bestScore ELSE 0 END), 0) AS cQuizCorrect,
+              COALESCE(SUM(CASE WHEN course_id = 'cpp' THEN bestScore ELSE 0 END), 0) AS cppQuizCorrect
+            FROM (
+              SELECT course_id, quiz_id, MAX(score) AS bestScore
+              FROM quiz_attempts WHERE user_id = ?
+              GROUP BY course_id, quiz_id
+            )
+          `).get(s.id);
+          const testRow = db.prepare(`
+            SELECT
+              COALESCE(SUM(score), 0) AS testScore,
+              COALESCE(SUM(correct_count), 0) AS testCorrect,
+              COUNT(*) AS testsTaken
+            FROM test_submissions WHERE user_id = ?
+          `).get(s.id);
+          const badgeRow = db.prepare(`SELECT COUNT(*) AS badgesCount FROM student_badges WHERE user_id = ?`).get(s.id);
+          const progRows = db.prepare(`
+            SELECT course_id, completed_topic_ids, completed_practical_ids
+            FROM student_progress WHERE user_id = ?
+          `).all(s.id);
+
+          const parseJsonArr = (raw) => {
+            try {
+              const parsed = JSON.parse(raw || '[]');
+              return Array.isArray(parsed) ? parsed : [];
+            } catch {
+              return [];
+            }
+          };
+
+          let cTopics = 0;
+          let cppTopics = 0;
+          let cPracticals = 0;
+          let cppPracticals = 0;
+          for (const p of progRows) {
+            const topicsLen = parseJsonArr(p.completed_topic_ids).length;
+            const practLen = parseJsonArr(p.completed_practical_ids).length;
+            if (p.course_id === 'c') {
+              cTopics += topicsLen;
+              cPracticals += practLen;
+            } else if (p.course_id === 'cpp') {
+              cppTopics += topicsLen;
+              cppPracticals += practLen;
+            }
+          }
+
+          const xp = Number(xpRow?.totalXp || 0);
+          const cXp = Number(xpRow?.cXp || 0);
+          const cppXp = Number(xpRow?.cppXp || 0);
+          const completedStages = Number(stageRow?.completedStages || 0);
+          const cStagesCompleted = Number(stageRow?.cStagesCompleted || 0);
+          const cppStagesCompleted = Number(stageRow?.cppStagesCompleted || 0);
+          const quizCorrect = Number(quizRow?.quizCorrect || 0);
+          const cQuizCorrect = Number(quizRow?.cQuizCorrect || 0);
+          const cppQuizCorrect = Number(quizRow?.cppQuizCorrect || 0);
+          const testScore = Number(testRow?.testScore || 0);
+          const testCorrect = Number(testRow?.testCorrect || 0);
+          const testsTaken = Number(testRow?.testsTaken || 0);
+          const correctAnswers = testCorrect + quizCorrect;
+          const completedTopics = cTopics + cppTopics;
+          const completedPracticals = cPracticals + cppPracticals;
+          const cScore = cQuizCorrect * 15 + cStagesCompleted * 20 + cTopics * 10 + cPracticals * 25 + cXp;
+          const cppScore = cppQuizCorrect * 15 + cppStagesCompleted * 20 + cppTopics * 10 + cppPracticals * 25 + cppXp;
+          const overallScore =
+            testScore * 20 +
+            correctAnswers * 10 +
+            xp +
+            completedStages * 15 +
+            completedTopics * 10 +
+            completedPracticals * 20 +
+            Number(s.streakDays || 1) * 5;
+
+          return {
+            id: s.id,
+            fullName: s.fullName,
+            studentId: s.studentId,
+            division: s.division || '',
+            avatarUrl: s.avatarUrl || '',
+            streakDays: Number(s.streakDays || 1),
+            xp,
+            completedStages,
+            cStagesCompleted,
+            cppStagesCompleted,
+            badgesCount: Number(badgeRow?.badgesCount || 0),
+            testScore,
+            testCorrect,
+            testsTaken,
+            quizCorrect,
+            cQuizCorrect,
+            cppQuizCorrect,
+            correctAnswers,
+            completedTopics,
+            completedPracticals,
+            cScore,
+            cppScore,
+            overallScore,
+            createdAt: s.createdAt,
+            isCurrentUser: s.id === auth.user.id,
+          };
+        })
+          .sort(
+            (a, b) =>
+              b.overallScore - a.overallScore ||
+              b.testScore - a.testScore ||
+              b.correctAnswers - a.correctAnswers ||
+              b.xp - a.xp ||
+              b.streakDays - a.streakDays ||
+              String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+          )
+          .slice(0, limit)
+          .map(({ createdAt: _createdAt, ...rest }) => rest);
 
         sendJson(res, 200, { ok: true, entries });
         return true;
@@ -1267,6 +1417,7 @@ export function createApiHandler() {
             qa.score,
             qa.total_questions AS totalQuestions,
             qa.passed,
+            qa.time_taken_seconds AS timeTakenSeconds,
             qa.completed_at AS completedAt
           FROM quiz_attempts qa
           JOIN students s ON s.id = qa.user_id
@@ -1275,6 +1426,139 @@ export function createApiHandler() {
         `).all().map((q) => ({ ...q, passed: Boolean(q.passed) }));
 
         sendJson(res, 200, { ok: true, students, recentQuizzes });
+        return true;
+      }
+
+      if (pathname === '/api/admin/students-progress' && method === 'GET') {
+        const auth = requireAdmin(req, res, db);
+        if (!auth) return true;
+
+        const studentRows = db
+          .prepare('SELECT * FROM students ORDER BY datetime(created_at) DESC')
+          .all();
+
+        const progRows = db.prepare('SELECT * FROM student_progress').all();
+        const xpRows = db
+          .prepare('SELECT user_id, COALESCE(SUM(xp_amount), 0) AS totalXp FROM xp_transactions GROUP BY user_id')
+          .all();
+        const badgeRows = db
+          .prepare('SELECT user_id, COUNT(*) AS badgesCount FROM student_badges GROUP BY user_id')
+          .all();
+        const stageSummaryRows = db
+          .prepare(`
+            SELECT
+              user_id,
+              course_id,
+              unit_id,
+              SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completedStages,
+              SUM(CASE WHEN attempts_count >= 1 OR status = 'COMPLETED' THEN 1 ELSE 0 END) AS attemptedStages,
+              COALESCE(SUM(boss_score), 0) AS bossScore,
+              COALESCE(SUM(boss_max_score), 0) AS bossMaxScore,
+              COALESCE(SUM(xp_earned), 0) AS xpEarned
+            FROM stage_progress
+            GROUP BY user_id, course_id, unit_id
+          `)
+          .all();
+        const quizRows = db
+          .prepare(`
+            SELECT id, user_id, quiz_id, unit_id, course_id, score, total_questions, passed,
+                   COALESCE(time_taken_seconds, 0) AS timeTakenSeconds, completed_at
+            FROM quiz_attempts
+            ORDER BY datetime(completed_at) DESC
+          `)
+          .all();
+        const testSubRows = db
+          .prepare(`
+            SELECT ts.id, ts.user_id, ts.test_id, COALESCE(st.title, 'Scheduled Test') AS testTitle,
+                   ts.score, ts.max_score, ts.correct_count, ts.total_questions,
+                   COALESCE(ts.time_taken_seconds, 0) AS timeTakenSeconds, ts.submitted_at
+            FROM test_submissions ts
+            LEFT JOIN scheduled_tests st ON st.id = ts.test_id
+            ORDER BY datetime(ts.submitted_at) DESC
+          `)
+          .all();
+
+        const xpMap = new Map(xpRows.map((r) => [r.user_id, Number(r.totalXp || 0)]));
+        const badgeMap = new Map(badgeRows.map((r) => [r.user_id, Number(r.badgesCount || 0)]));
+
+        const parseArr = (raw) => {
+          try {
+            const parsed = JSON.parse(raw || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        };
+
+        const students = studentRows.map((s) => {
+          const sProg = progRows.filter((p) => p.user_id === s.id);
+          const cProg = sProg.find((p) => p.course_id === 'c');
+          const cppProg = sProg.find((p) => p.course_id === 'cpp');
+          const latestProg = [...sProg].sort((a, b) =>
+            String(b.updated_at || '').localeCompare(String(a.updated_at || ''))
+          )[0];
+
+          return {
+            id: s.id,
+            fullName: s.full_name,
+            email: s.email,
+            rollNumber: s.roll_number,
+            division: s.division || '',
+            status: s.status,
+            streakDays: Number(s.streak_days || 1),
+            lastActiveDate: s.last_active_date || '',
+            totalXp: xpMap.get(s.id) || 0,
+            badgesCount: badgeMap.get(s.id) || 0,
+            cCompletedTopicIds: parseArr(cProg?.completed_topic_ids),
+            cCompletedUnitIds: parseArr(cProg?.completed_unit_ids),
+            cCompletedPracticalIds: parseArr(cProg?.completed_practical_ids),
+            cppCompletedTopicIds: parseArr(cppProg?.completed_topic_ids),
+            cppCompletedUnitIds: parseArr(cppProg?.completed_unit_ids),
+            cppCompletedPracticalIds: parseArr(cppProg?.completed_practical_ids),
+            lastVisitedCourseId: latestProg?.last_visited_course_id || null,
+            lastVisitedUnitId: latestProg?.last_visited_unit_id || null,
+            lastVisitedTopicId: latestProg?.last_visited_topic_id || null,
+            unitStageSummaries: stageSummaryRows
+              .filter((r) => r.user_id === s.id)
+              .map((r) => ({
+                courseId: r.course_id === 'cpp' ? 'cpp' : 'c',
+                unitId: r.unit_id,
+                completedStages: Number(r.completedStages || 0),
+                attemptedStages: Number(r.attemptedStages || 0),
+                bossScore: Number(r.bossScore || 0),
+                bossMaxScore: Number(r.bossMaxScore || 0),
+                xpEarned: Number(r.xpEarned || 0),
+              })),
+            quizAttempts: quizRows
+              .filter((q) => q.user_id === s.id)
+              .map((q) => ({
+                id: q.id,
+                quizId: q.quiz_id,
+                unitId: q.unit_id,
+                courseId: q.course_id === 'cpp' ? 'cpp' : 'c',
+                score: Number(q.score || 0),
+                totalQuestions: Number(q.total_questions || 0),
+                passed: Boolean(q.passed),
+                timeTakenSeconds: Number(q.timeTakenSeconds || 0),
+                completedAt: q.completed_at,
+              })),
+            testSubmissions: testSubRows
+              .filter((t) => t.user_id === s.id)
+              .map((t) => ({
+                id: t.id,
+                testId: t.test_id,
+                testTitle: t.testTitle || 'Scheduled Test',
+                score: Number(t.score || 0),
+                maxScore: Number(t.max_score || 0),
+                correctCount: Number(t.correct_count || 0),
+                totalQuestions: Number(t.total_questions || 0),
+                timeTakenSeconds: Number(t.timeTakenSeconds || 0),
+                submittedAt: t.submitted_at,
+              })),
+          };
+        });
+
+        sendJson(res, 200, { ok: true, students });
         return true;
       }
 
