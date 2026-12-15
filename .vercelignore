@@ -1,0 +1,10 @@
+node_modules
+dist
+android
+*.apk
+data
+tests
+.git
+.netlify
+.env
+.env.*

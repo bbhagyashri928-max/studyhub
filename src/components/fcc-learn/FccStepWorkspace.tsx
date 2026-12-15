@@ -204,30 +204,31 @@ export const FccStepWorkspace: React.FC<FccStepWorkspaceProps> = ({
   const progressPercent = Math.round((currentStepNumber / currentProject.totalSteps) * 100);
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0A0E17] text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0A0E17] text-slate-100 flex flex-col font-sans pb-24 lg:pb-0">
       
       {/* =========================================================================
           TOP NAV / PROGRESS HEADER (freeCodeCamp Style)
          ========================================================================= */}
-      <header className="h-14 px-4 sm:px-6 bg-[#0E1524] border-b border-[#1A253D] flex items-center justify-between gap-4 flex-shrink-0 z-20">
+      <header className="min-h-[3.5rem] px-3 sm:px-6 py-2.5 bg-[#0E1524] border-b border-[#1A253D] flex flex-wrap md:flex-nowrap items-center justify-between gap-2.5 sm:gap-4 flex-shrink-0 z-20">
         
-        {/* Left: Back Link & Project Title */}
-        <div className="flex items-center gap-3 min-w-0">
+        {/* Left: Back Link */}
+        <div className="flex items-center gap-3 shrink-0 order-1">
           <BackButton
             variant="dark"
             onClick={onNavigateBack}
           />
+          <div className="h-4 w-px bg-slate-700 hidden md:block" />
+        </div>
 
-          <div className="h-4 w-px bg-slate-700 hidden sm:block" />
-
-          {/* Project Selector Dropdown */}
+        {/* Project Selector Dropdown (own clean row on mobile, inline flex-1 on desktop) */}
+        <div className="w-full md:w-auto md:flex-1 min-w-0 order-3 md:order-2">
           <select
             value={selectedProjectId}
             onChange={(e) => {
               setSelectedProjectId(e.target.value);
               setCurrentStepNumber(1);
             }}
-            className="bg-[#141E33] border border-[#233354] text-xs font-bold text-white rounded-xl px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-teal-400 cursor-pointer"
+            className="w-full md:max-w-md bg-[#141E33] border border-[#233354] text-xs font-bold text-white rounded-xl px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-teal-400 cursor-pointer truncate"
           >
             {FCC_PROJECTS.map(p => (
               <option key={p.id} value={p.id}>
@@ -237,22 +238,19 @@ export const FccStepWorkspace: React.FC<FccStepWorkspaceProps> = ({
           </select>
         </div>
 
-        {/* Center: Step Indicator & Progress */}
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-mono font-bold text-teal-400 bg-teal-500/10 border border-teal-500/30 px-3 py-1 rounded-full">
+        {/* Right: Step Indicator + Action Tools (Reset & Hint) */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0 order-2 md:order-3 ml-auto">
+          <span className="text-xs font-mono font-bold text-teal-400 bg-teal-500/10 border border-teal-500/30 px-3 py-1 rounded-full whitespace-nowrap">
             Step {currentStep.stepNumber} of {currentProject.totalSteps}
           </span>
 
-          <div className="w-24 sm:w-36 h-2 rounded-full bg-slate-800 overflow-hidden hidden md:block">
+          <div className="w-24 sm:w-36 h-2 rounded-full bg-slate-800 overflow-hidden hidden lg:block">
             <div
               className="h-full bg-gradient-to-r from-teal-400 to-emerald-400 rounded-full transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-        </div>
 
-        {/* Right Action Tools: Reset & Hint */}
-        <div className="flex items-center gap-2">
           <button
             onClick={handleResetStep}
             title="Reset code to starter template"

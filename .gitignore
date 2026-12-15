@@ -44,3 +44,6 @@ data/.session_secret
 
 # Netlify local state
 .netlify
+
+# Vercel local link
+.vercel
