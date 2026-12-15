@@ -10,6 +10,15 @@
       ]
     },
     {
+      "source": "/videos/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
       "source": "/",
       "headers": [
         {
@@ -55,7 +64,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|avatars/|.*\\..*).*)",
+      "source": "/((?!api/|assets/|avatars/|videos/|.*\\..*).*)",
       "destination": "/index.html"
     }
   ]

@@ -8,7 +8,7 @@ import { TopicStageAccordion } from '@/components/stages/TopicStageAccordion';
 import { StageModalReader } from '@/components/stages/StageModalReader';
 import { BackButton } from '@/components/common/BackButton';
 import { NotFoundView } from '@/components/common/NotFoundView';
-import { UnitVideoPlayer, getUnitVideoUrl, hasUnitVideo } from '@/components/learning/UnitVideoPlayer';
+import { UnitVideoPlayer, hasUnitVideo } from '@/components/learning/UnitVideoPlayer';
 import { backendApi } from '@/services/backendApi';
 import { 
   BookOpen, Terminal, CheckCircle2, Circle, Clock, Award, 
@@ -42,27 +42,6 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
     location.unitId || initialUnitId || (courseId === 'c' ? 'c-unit-1' : 'cpp-unit-1');
   const [, setRefreshKey] = useState(0);
   const [introVideoUnitId, setIntroVideoUnitId] = useState<string | null>(null);
-  const [cloudUnitVideos, setCloudUnitVideos] = useState<Record<string, string>>({});
-
-  React.useEffect(() => {
-    let active = true;
-    backendApi
-      .listCourseMedia('video', courseId)
-      .then((items) => {
-        if (!active || items.length === 0) return;
-        const map: Record<string, string> = {};
-        for (const item of items) {
-          if (item.unitId && item.mediaUrl && item.isActive) {
-            map[item.unitId] = item.mediaUrl;
-          }
-        }
-        setCloudUnitVideos(map);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [courseId]);
 
   React.useEffect(() => {
     backendApi
@@ -127,7 +106,7 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
       window.open(url, '_blank');
       return;
     }
-    if (hasUnitVideo(unitId, cloudUnitVideos)) {
+    if (hasUnitVideo(unitId)) {
       setIntroVideoUnitId(unitId);
       return;
     }
@@ -158,7 +137,6 @@ export const CourseView: React.FC<CourseViewProps> = ({ courseId, initialUnitId,
     return (
       <UnitVideoPlayer
         unitId={introVideoUnitId}
-        videoUrl={getUnitVideoUrl(introVideoUnitId, cloudUnitVideos)}
         onComplete={() => {
           const targetId = introVideoUnitId;
           setIntroVideoUnitId(null);

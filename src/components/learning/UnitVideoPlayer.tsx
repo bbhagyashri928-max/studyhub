@@ -1,25 +1,29 @@
 import React, { useEffect, useRef } from 'react';
 import { useBackInterceptor } from '@/context/NavigationContext';
 
-// Fallback map kept empty when unit videos are served from Cloud Notes & Videos
-const UNIT_VIDEOS: Record<string, string> = {};
+const UNIT_VIDEOS: Record<string, string> = {
+  'c-unit-1': '/videos/unit1.mp4',
+  'c-unit-2': '/videos/unit2.mp4',
+  'c-unit-3': '/videos/unit3.mp4',
+  'c-unit-4': '/videos/unit4.mp4',
+  'c-unit-5': '/videos/unit5.mp4',
+};
 
-export function getUnitVideoUrl(unitId: string, cloudVideos?: Record<string, string>): string | undefined {
-  return cloudVideos?.[unitId] || UNIT_VIDEOS[unitId];
+export function getUnitVideoUrl(unitId: string): string | undefined {
+  return UNIT_VIDEOS[unitId];
 }
 
-export function hasUnitVideo(unitId: string, cloudVideos?: Record<string, string>): boolean {
-  return Boolean(getUnitVideoUrl(unitId, cloudVideos));
+export function hasUnitVideo(unitId: string): boolean {
+  return Boolean(UNIT_VIDEOS[unitId]);
 }
 
 interface UnitVideoPlayerProps {
   unitId: string;
-  videoUrl?: string;
   onComplete: () => void;
 }
 
-export const UnitVideoPlayer: React.FC<UnitVideoPlayerProps> = ({ unitId, videoUrl, onComplete }) => {
-  const src = videoUrl || UNIT_VIDEOS[unitId];
+export const UnitVideoPlayer: React.FC<UnitVideoPlayerProps> = ({ unitId, onComplete }) => {
+  const src = UNIT_VIDEOS[unitId];
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const completedRef = useRef(false);
 
